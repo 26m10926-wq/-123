@@ -204,7 +204,7 @@
         <div id="hp-bar"><div id="hp-fill"></div></div>
       </div>
       <div class="pill" style="text-align:right;">
-        <div id="hud-weapon">무기: NS-01 PULSE</div>
+        <div id="hud-weapon">무기: NS-01 PULSE · 자동사격 ON</div>
         <div id="hud-ammo">탄약: 30 / 30</div>
         <div id="hud-score">코인: 0 | 처치: 0 | 생존 적: 0</div>
       </div>
@@ -216,7 +216,7 @@
     <div id="look-zone"></div>
     <div id="joy-zone"><div id="joy-knob"></div></div>
     <div id="touch-btns">
-      <button id="btn-hud-fire" class="gold hud-btn">발사</button>
+      <button id="btn-hud-fire" class="gold hud-btn">발사 (자동)</button>
       <button id="btn-hud-reload" class="alt hud-btn">장전 (R)</button>
       <button id="btn-hud-jump" class="hud-btn">점프 (Space)</button>
       <button id="btn-hud-lobby" class="alt hud-btn">로비</button>
@@ -320,8 +320,8 @@
       function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
 
       function defaultProfile(name) { return { name, coins: 400, infiniteCoins: false, wave: 1, kills: 0, ownedGuns: [0], equippedGun: 0, ownedSkins: [0], equippedSkin: 0 }; }
-      function loadAcc() { try { return JSON.parse(localStorage.getItem("ns_acc_v11") || "{}"); } catch { return {}; } }
-      function saveAcc(a) { try { localStorage.setItem("ns_acc_v11", JSON.stringify(a)); } catch {} }
+      function loadAcc() { try { return JSON.parse(localStorage.getItem("ns_acc_v12") || "{}"); } catch { return {}; } }
+      function saveAcc(a) { try { localStorage.setItem("ns_acc_v12", JSON.stringify(a)); } catch {} }
 
       let userKey = null, profile = defaultProfile("게스트");
       function coinText() { return profile.infiniteCoins ? "∞" : profile.coins.toLocaleString(); }
@@ -724,7 +724,6 @@
         if (!bz) pos.z = nz;
       }
 
-      // Ray-capsule/cylinder proximity check around bot body center so hits always register cleanly
       function findAimedBot(origin, dir, maxDist = 200) {
         let best = null, bestDist = maxDist;
         const toBot = new THREE.Vector3(), proj = new THREE.Vector3(), closest = new THREE.Vector3();
@@ -824,7 +823,9 @@
           const aimHit = findAimedBot(camera.position, camDir, 200);
           chEl.classList.toggle("hit", !!aimHit);
 
-          if ((match.firing || keys.KeyF) && !match.reloading && match.ammo > 0 && now - match.lastFire >= gun.fireInterval * 1000) {
+          // Auto-fire whenever an enemy overlaps the crosshair (plus manual fire/F fallback)
+          const shouldFire = !!aimHit || match.firing || !!keys.KeyF;
+          if (shouldFire && !match.reloading && match.ammo > 0 && now - match.lastFire >= gun.fireInterval * 1000) {
             match.lastFire = now; match.lastAtk = now; match.ammo--; muzzleFlash.intensity = 5.2; playShotSFX(360);
             const mw = new THREE.Vector3(0.28, -0.23, -1.35).applyMatrix4(camera.matrixWorld);
             const targetPt = aimHit ? aimHit.point : camera.position.clone().addScaledVector(camDir, 95);
@@ -918,7 +919,7 @@
           document.getElementById("hud-map").textContent = `맵: ${curMap.name} | 웨이브 ${profile.wave}`;
           document.getElementById("hud-hp").textContent = Math.ceil(match.hp);
           document.getElementById("hp-fill").style.width = `${(match.hp / MAX_HP) * 100}%`;
-          document.getElementById("hud-weapon").textContent = `무기: ${gun.name}`;
+          document.getElementById("hud-weapon").textContent = `무기: ${gun.name} · 자동사격 ON`;
           document.getElementById("hud-ammo").textContent = match.reloading ? "탄약: 재장전 중..." : `탄약: ${match.ammo} / ${gun.mag}`;
           document.getElementById("hud-score").textContent = `코인: ${coinText()} | 처치: ${profile.kills} | 생존 적: ${bots.length}`;
         }
