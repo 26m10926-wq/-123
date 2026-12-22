@@ -57,12 +57,13 @@
     #hp-bar { width:210px; height:8px; border-radius:999px; background:#1e2942; overflow:hidden; margin-top:5px; }
     #hp-fill { height:100%; width:100%; background:linear-gradient(90deg,#00f5d4,#38b000); transition:width 0.12s; }
 
-    #crosshair { position:fixed; left:50%; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px; pointer-events:none; }
+    #crosshair { position:fixed; left:50%; top:50%; width:16px; height:16px; margin:-8px 0 0 -8px; pointer-events:none; }
     #crosshair::before,#crosshair::after { content:""; position:absolute; background:var(--accent); }
-    #crosshair::before { left:6px; top:0; width:2px; height:14px; }
-    #crosshair::after { left:0; top:6px; width:14px; height:2px; }
-    #crosshair.hit::before,#crosshair.hit::after { background:var(--danger); }
+    #crosshair::before { left:7px; top:0; width:2px; height:16px; }
+    #crosshair::after { left:0; top:7px; width:16px; height:2px; }
+    #crosshair.hit::before,#crosshair.hit::after { background:var(--danger); transform:scale(1.25); }
 
+    #hit-popup { position:fixed; left:50%; top:43%; transform:translateX(-50%); color:#ff4d6d; font-weight:900; font-size:18px; text-shadow:0 2px 10px rgba(0,0,0,0.85); opacity:0; transition:opacity 0.12s; pointer-events:none; }
     #damage-flash { position:fixed; inset:0; pointer-events:none; opacity:0; background:radial-gradient(circle,transparent 55%,rgba(255,40,70,0.45) 100%); transition:opacity 0.12s; }
     #roulette-banner { position:fixed; left:50%; top:18%; transform:translateX(-50%); padding:10px 22px; border-radius:999px; background:rgba(8,12,24,0.92); border:1px solid var(--gold); color:var(--gold); font-weight:800; display:none; }
 
@@ -211,6 +212,7 @@
     <div id="roulette-banner"></div>
     <div id="damage-flash"></div>
     <div id="crosshair"></div>
+    <div id="hit-popup">-65</div>
     <div id="look-zone"></div>
     <div id="joy-zone"><div id="joy-knob"></div></div>
     <div id="touch-btns">
@@ -318,8 +320,8 @@
       function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
 
       function defaultProfile(name) { return { name, coins: 400, infiniteCoins: false, wave: 1, kills: 0, ownedGuns: [0], equippedGun: 0, ownedSkins: [0], equippedSkin: 0 }; }
-      function loadAcc() { try { return JSON.parse(localStorage.getItem("ns_acc_v10") || "{}"); } catch { return {}; } }
-      function saveAcc(a) { try { localStorage.setItem("ns_acc_v10", JSON.stringify(a)); } catch {} }
+      function loadAcc() { try { return JSON.parse(localStorage.getItem("ns_acc_v11") || "{}"); } catch { return {}; } }
+      function saveAcc(a) { try { localStorage.setItem("ns_acc_v11", JSON.stringify(a)); } catch {} }
 
       let userKey = null, profile = defaultProfile("게스트");
       function coinText() { return profile.infiniteCoins ? "∞" : profile.coins.toLocaleString(); }
@@ -665,7 +667,7 @@
       document.getElementById("btn-hud-jump").onclick = () => { if (match.active) match.jumpBuffer = 0.16; };
       document.getElementById("btn-hud-reload").onclick = doReload;
       const fireBtn = document.getElementById("btn-hud-fire");
-      fireBtn.addEventListener("pointerdown", () => { match.firing = true; });
+      fireBtn.addEventListener("pointerdown", e => { e.stopPropagation(); match.firing = true; });
       fireBtn.addEventListener("pointerup", () => { match.firing = false; });
       fireBtn.addEventListener("pointercancel", () => { match.firing = false; });
 
@@ -683,9 +685,8 @@
       const lookZone = document.getElementById("look-zone");
       let activeLookId = null, lastLookX = 0, lastLookY = 0;
       lookZone.addEventListener("pointerdown", e => {
-        if (!match.active || activeLookId !== null) return;
-        activeLookId = e.pointerId; lastLookX = e.clientX; lastLookY = e.clientY;
-        try { lookZone.setPointerCapture(e.pointerId); } catch {}
+        if (!match.active) return;
+        if (activeLookId === null) { activeLookId = e.pointerId; lastLookX = e.clientX; lastLookY = e.clientY; try { lookZone.setPointerCapture(e.pointerId); } catch {} }
       });
       lookZone.addEventListener("pointermove", e => {
         if (!match.active || e.pointerId !== activeLookId) return;
@@ -698,12 +699,12 @@
       lookZone.addEventListener("pointerup", releaseLook);
       lookZone.addEventListener("pointercancel", releaseLook);
 
-      renderer.domElement.addEventListener("mousedown", e => {
-        if (match.active && e.button === 0) {
-          match.firing = true;
-          if (renderer.domElement.requestPointerLock && document.pointerLockElement !== renderer.domElement) {
-            try { renderer.domElement.requestPointerLock(); } catch {}
-          }
+      addEventListener("mousedown", e => {
+        if (!match.active || e.button !== 0) return;
+        if (e.target.closest("button,input,.card")) return;
+        match.firing = true;
+        if (renderer.domElement.requestPointerLock && document.pointerLockElement !== renderer.domElement) {
+          try { renderer.domElement.requestPointerLock(); } catch {}
         }
       });
       addEventListener("mouseup", e => { if (e.button === 0) match.firing = false; });
@@ -723,23 +724,35 @@
         if (!bz) pos.z = nz;
       }
 
-      // Ray-AABB hit check against each bot's world-space body box so hits are never missed
-      function findAimedBot(origin, dir, maxDist = 180) {
-        let bestBot = null, bestT = maxDist;
-        const box = new THREE.Box3(), hitPt = new THREE.Vector3();
+      // Ray-capsule/cylinder proximity check around bot body center so hits always register cleanly
+      function findAimedBot(origin, dir, maxDist = 200) {
+        let best = null, bestDist = maxDist;
+        const toBot = new THREE.Vector3(), proj = new THREE.Vector3(), closest = new THREE.Vector3();
         for (const b of bots) {
-          box.min.set(b.x - 1.45, b.y, b.z - 1.45);
-          box.max.set(b.x + 1.45, b.y + 5.2, b.z + 1.45);
-          const ray = new THREE.Ray(origin, dir);
-          if (ray.intersectBox(box, hitPt)) {
-            const t = origin.distanceTo(hitPt);
-            if (t < bestT) { bestT = t; bestBot = { bot: b, point: hitPt.clone() }; }
+          const center = new THREE.Vector3(b.x, b.y + 2.8, b.z);
+          toBot.subVectors(center, origin);
+          const t = toBot.dot(dir);
+          if (t <= 0 || t > maxDist) continue;
+          proj.copy(dir).multiplyScalar(t);
+          closest.copy(origin).add(proj);
+          const radDist = closest.distanceTo(center);
+          if (radDist <= 2.85 && t < bestDist) {
+            bestDist = t;
+            best = { bot: b, point: center };
           }
         }
-        return bestBot;
+        return best;
       }
 
-      const chEl = document.getElementById("crosshair"), flashEl = document.getElementById("damage-flash");
+      const chEl = document.getElementById("crosshair"), flashEl = document.getElementById("damage-flash"), hitPopup = document.getElementById("hit-popup");
+      let hitPopupTimer = null;
+      function showHitPopup(dmg) {
+        hitPopup.textContent = `-${dmg}`;
+        hitPopup.style.opacity = "1";
+        clearTimeout(hitPopupTimer);
+        hitPopupTimer = setTimeout(() => { hitPopup.style.opacity = "0"; }, 180);
+      }
+
       function finishFFA(win) {
         match.active = false; match.firing = false; activeLookId = null;
         if (document.exitPointerLock) { try { document.exitPointerLock(); } catch {} }
@@ -776,9 +789,7 @@
             playerPos.y += (fwd >= -0.1 ? 1 : -1) * MATCH_SPEED * 0.8 * dt;
             if (playerPos.y - 3.6 >= lad.topY - 0.25) { playerPos.y = lad.deck.topY + 3.6; playerPos.z = lad.deck.maxZ - 2.2; match.onLadder = false; }
           } else {
-            // 1) Horizontal movement (works freely while grounded or airborne)
             slideMove(playerPos, mx * MATCH_SPEED * dt, mz * MATCH_SPEED * dt, 1.1);
-            // 2) Coyote + jump buffer so jumping while moving is never dropped
             if (match.grounded) match.coyoteTimer = 0.14;
             else match.coyoteTimer = Math.max(0, match.coyoteTimer - dt);
             if (match.jumpBuffer > 0) {
@@ -810,18 +821,19 @@
           camera.updateMatrixWorld();
 
           const camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
-          const aimHit = findAimedBot(camera.position, camDir, 180);
+          const aimHit = findAimedBot(camera.position, camDir, 200);
           chEl.classList.toggle("hit", !!aimHit);
 
-          if (match.firing && !match.reloading && match.ammo > 0 && now - match.lastFire >= gun.fireInterval * 1000) {
+          if ((match.firing || keys.KeyF) && !match.reloading && match.ammo > 0 && now - match.lastFire >= gun.fireInterval * 1000) {
             match.lastFire = now; match.lastAtk = now; match.ammo--; muzzleFlash.intensity = 5.2; playShotSFX(360);
             const mw = new THREE.Vector3(0.28, -0.23, -1.35).applyMatrix4(camera.matrixWorld);
             const targetPt = aimHit ? aimHit.point : camera.position.clone().addScaledVector(camDir, 95);
             spawnBulletBeam(mw, targetPt, skin.legendary ? skin.color : 0x00f5d4, 0.11);
             if (aimHit) {
               const target = aimHit.bot;
-              target.hp -= BASE_DMG;
+              target.hp = Math.max(0, target.hp - BASE_DMG);
               target.rig.hpBar.update(target.hp);
+              showHitPopup(BASE_DMG);
               if (target.hp <= 0) {
                 scene.remove(target.rig.root);
                 const idx = bots.indexOf(target);
