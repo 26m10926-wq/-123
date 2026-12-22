@@ -214,6 +214,7 @@
     <div id="look-zone"></div>
     <div id="joy-zone"><div id="joy-knob"></div></div>
     <div id="touch-btns">
+      <button id="btn-hud-fire" class="gold hud-btn">발사</button>
       <button id="btn-hud-reload" class="alt hud-btn">장전 (R)</button>
       <button id="btn-hud-jump" class="hud-btn">점프 (Space)</button>
       <button id="btn-hud-lobby" class="alt hud-btn">로비</button>
@@ -317,8 +318,8 @@
       function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
 
       function defaultProfile(name) { return { name, coins: 400, infiniteCoins: false, wave: 1, kills: 0, ownedGuns: [0], equippedGun: 0, ownedSkins: [0], equippedSkin: 0 }; }
-      function loadAcc() { try { return JSON.parse(localStorage.getItem("ns_acc_v6") || "{}"); } catch { return {}; } }
-      function saveAcc(a) { try { localStorage.setItem("ns_acc_v6", JSON.stringify(a)); } catch {} }
+      function loadAcc() { try { return JSON.parse(localStorage.getItem("ns_acc_v8") || "{}"); } catch { return {}; } }
+      function saveAcc(a) { try { localStorage.setItem("ns_acc_v8", JSON.stringify(a)); } catch {} }
 
       let userKey = null, profile = defaultProfile("게스트");
       function coinText() { return profile.infiniteCoins ? "∞" : profile.coins.toLocaleString(); }
@@ -499,7 +500,7 @@
         update(MAX_HP); return { sprite, update };
       }
 
-      function createHumanoidRig(teamColor, suitColor) {
+      function createHumanoidRig(teamColor, suitColor, botId) {
         const root = new THREE.Group();
         const suitMat = new THREE.MeshStandardMaterial({ color: suitColor, roughness: 0.58, metalness: 0.25 });
         const armorMat = new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.38, metalness: 0.45 });
@@ -521,7 +522,8 @@
         const llMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 1.85, 10), suitMat); llMesh.position.y = -0.92; llMesh.castShadow = true; leftLeg.add(llMesh);
         const rightLeg = new THREE.Group(); rightLeg.position.set(0.3, 1.85, 0);
         const rlMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 1.85, 10), suitMat); rlMesh.position.y = -0.92; rlMesh.castShadow = true; rightLeg.add(rlMesh);
-        const hitMesh = new THREE.Mesh(new THREE.BoxGeometry(1.7, 4.4, 1.4), new THREE.MeshBasicMaterial({ visible: false })); hitMesh.position.y = 2.2;
+        const hitMesh = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.8, 1.9), new THREE.MeshBasicMaterial({ visible: false }));
+        hitMesh.position.y = 2.4; hitMesh.userData.botId = botId;
         const hpBar = createHpSprite();
         root.add(pelvis, torso, headPivot, leftArm, rightArm, leftLeg, rightLeg, hitMesh, hpBar.sprite);
         return { root, headPivot, leftArm, rightArm, leftLeg, rightLeg, hitMesh, hpBar };
@@ -577,41 +579,22 @@
         });
       }
 
-      function segHitsBox(a, b, box) {
-        let tmin = 0, tmax = 1; const dirs = [b.x-a.x, b.y-a.y, b.z-a.z], mins = [box.minX,box.minY,box.minZ], maxs = [box.maxX,box.maxY,box.maxZ], pts = [a.x,a.y,a.z];
-        for (let i = 0; i < 3; i++) {
-          if (Math.abs(dirs[i]) < 1e-6) { if (pts[i] < mins[i] || pts[i] > maxs[i]) return false; }
-          else { let t1 = (mins[i]-pts[i])/dirs[i], t2 = (maxs[i]-pts[i])/dirs[i]; if (t1 > t2) { const t = t1; t1 = t2; t2 = t; } tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); if (tmin > tmax) return false; }
-        }
-        return true;
-      }
-      function hasLOS(a, b) {
-        for (const c of colliders) if (segHitsBox(a, b, c)) return false;
-        for (const dk of decks) if (segHitsBox(a, b, { minX:dk.minX, maxX:dk.maxX, minY:dk.topY-1.1, maxY:dk.topY, minZ:dk.minZ, maxZ:dk.maxZ })) return false;
-        return true;
-      }
-
-      // Visible 3D bullets + beams + hit sparks
       const projectiles = [];
-      function spawnBulletBeam(from, to, colorHex, radius = 0.085) {
+      function spawnBulletBeam(from, to, colorHex, radius = 0.09) {
         const dir = new THREE.Vector3().subVectors(to, from);
         const len = Math.max(0.2, dir.length());
         const mid = new THREE.Vector3().addVectors(from, to).multiplyScalar(0.5);
-
-        const beamMat = new THREE.MeshBasicMaterial({ color: colorHex });
-        const beam = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 8), beamMat);
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 8), new THREE.MeshBasicMaterial({ color: colorHex }));
         beam.position.copy(mid);
         beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
         scene.add(beam);
-
-        const slug = new THREE.Mesh(new THREE.SphereGeometry(radius * 2.1, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        const slug = new THREE.Mesh(new THREE.SphereGeometry(radius * 2.2, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
         slug.position.copy(to);
         scene.add(slug);
-
         projectiles.push({ beam, slug, life: 0.18, maxLife: 0.18 });
       }
 
-      const match = { active:false, startedAt:0, botCount:5, hp:MAX_HP, vy:0, onLadder:false, ammo:30, reloading:false, lastFire:0, lastAtk:-9999, lastDmg:-9999, lastRegen:0 };
+      const match = { active:false, startedAt:0, botCount:5, hp:MAX_HP, vy:0, grounded:true, onLadder:false, ammo:30, reloading:false, lastFire:0, lastAtk:-9999, lastDmg:-9999, lastRegen:0, firing:false };
       const playerPos = new THREE.Vector3(0, 4, 46);
       const bots = [];
 
@@ -619,10 +602,14 @@
         while (bots.length) scene.remove(bots.pop().rig.root);
         const palette = [[0xdc2626,0x1e293b],[0xea580c,0x27272a],[0x7c3aed,0x18181b],[0x0284c7,0x1e293b],[0x16a34a,0x1f2937],[0xca8a04,0x292524]];
         for (let i = 0; i < count; i++) {
-          const ang = (i / count) * Math.PI * 2, x = Math.cos(ang) * 48, z = Math.sin(ang) * 48, y = getTerrainHeight(x, z);
+          const ang = (i / count) * Math.PI * 2, x = Math.cos(ang) * 44, z = Math.sin(ang) * 44, y = getTerrainHeight(x, z);
           const [teamCol, suitCol] = palette[i % palette.length];
-          const rig = createHumanoidRig(teamCol, suitCol); rig.root.position.set(x, y, z); scene.add(rig.root);
-          bots.push({ id:i, x, y, z, hp:MAX_HP, ammo:30, maxAmmo:30, reloading:false, reloadUntil:0, lastShot:0, stride:i * 1.4, rig });
+          const rig = createHumanoidRig(teamCol, suitCol, i); rig.root.position.set(x, y, z); scene.add(rig.root);
+          bots.push({
+            id: i, x, y, z, hp: MAX_HP, ammo: 30, maxAmmo: 30, reloading: false, reloadUntil: 0,
+            lastShot: 0, stride: i * 1.4, rig,
+            strafeSign: i % 2 === 0 ? 1 : -1, forwardBias: 0, nextMoveAt: 0
+          });
         }
       }
 
@@ -639,7 +626,7 @@
             banner.textContent = `솔로 개인전 맵: ${chosen.name}`; setTimeout(() => { banner.style.display = "none"; }, 1300);
             const gun = GUNS[profile.equippedGun];
             playerPos.set(0, getTerrainHeight(0, 46, chosen) + 3.6, 46); camera.position.copy(playerPos); camera.rotation.set(0, 0, 0);
-            match.hp = MAX_HP; match.vy = 0; match.onLadder = false; match.ammo = gun.mag; match.reloading = false; match.startedAt = performance.now(); match.active = true;
+            match.hp = MAX_HP; match.vy = 0; match.grounded = true; match.onLadder = false; match.ammo = gun.mag; match.reloading = false; match.startedAt = performance.now(); match.active = true;
             spawnBots(botCount);
           }
         }, 75);
@@ -650,13 +637,35 @@
       document.getElementById("btn-hud-lobby").onclick = enterLobby;
 
       const keys = {};
-      addEventListener("keydown", e => { keys[e.code] = true; if (!match.active) return; if (e.code === "Space") doJump(); if (e.code === "KeyR") doReload(); });
+      addEventListener("keydown", e => {
+        keys[e.code] = true;
+        if (!match.active) return;
+        if (e.code === "Space") { e.preventDefault(); doJump(); }
+        if (e.code === "KeyR") doReload();
+      });
       addEventListener("keyup", e => { keys[e.code] = false; });
 
-      function getFloor(x, z, y) { let f = getTerrainHeight(x, z); for (const dk of decks) if (x >= dk.minX && x <= dk.maxX && z >= dk.minZ && z <= dk.maxZ && y >= dk.topY - 0.8) f = Math.max(f, dk.topY); return f; }
-      function doJump() { const f = getFloor(playerPos.x, playerPos.z, playerPos.y) + 3.6; if (playerPos.y <= f + 0.35 || match.onLadder) { match.vy = 13.2; match.onLadder = false; } }
-      function doReload() { if (match.reloading) return; const g = GUNS[profile.equippedGun]; if (match.ammo >= g.mag) return; match.reloading = true; setTimeout(() => { match.ammo = g.mag; match.reloading = false; }, g.reloadMs); }
-      document.getElementById("btn-hud-jump").onclick = doJump; document.getElementById("btn-hud-reload").onclick = doReload;
+      function getFloor(x, z, y) {
+        let f = getTerrainHeight(x, z);
+        for (const dk of decks) if (x >= dk.minX && x <= dk.maxX && z >= dk.minZ && z <= dk.maxZ && y >= dk.topY - 1.5) f = Math.max(f, dk.topY);
+        return f;
+      }
+      function doJump() {
+        if (match.grounded || match.onLadder) { match.vy = 13.8; match.grounded = false; match.onLadder = false; }
+      }
+      function doReload() {
+        if (match.reloading) return;
+        const g = GUNS[profile.equippedGun];
+        if (match.ammo >= g.mag) return;
+        match.reloading = true;
+        setTimeout(() => { match.ammo = g.mag; match.reloading = false; }, g.reloadMs);
+      }
+      document.getElementById("btn-hud-jump").onclick = doJump;
+      document.getElementById("btn-hud-reload").onclick = doReload;
+      const fireBtn = document.getElementById("btn-hud-fire");
+      fireBtn.addEventListener("pointerdown", () => { match.firing = true; });
+      fireBtn.addEventListener("pointerup", () => { match.firing = false; });
+      fireBtn.addEventListener("pointercancel", () => { match.firing = false; });
 
       let joyX = 0, joyY = 0;
       const joyZone = document.getElementById("joy-zone"), joyKnob = document.getElementById("joy-knob");
@@ -678,7 +687,8 @@
         lastLook = { x: e.clientX, y: e.clientY };
       });
       lookZone.addEventListener("pointerup", () => { lastLook = null; });
-      renderer.domElement.addEventListener("click", () => { if (match.active && renderer.domElement.requestPointerLock) { try { renderer.domElement.requestPointerLock(); } catch {} } });
+      renderer.domElement.addEventListener("mousedown", e => { if (match.active && e.button === 0) { match.firing = true; if (renderer.domElement.requestPointerLock) { try { renderer.domElement.requestPointerLock(); } catch {} } } });
+      addEventListener("mouseup", e => { if (e.button === 0) match.firing = false; });
       addEventListener("mousemove", e => { if (document.pointerLockElement === renderer.domElement && match.active) { camera.rotation.y -= e.movementX * 0.0025; camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - e.movementY * 0.0025, -1.35, 1.35); } });
 
       function slideMove(pos, dx, dz, rad) {
@@ -692,7 +702,7 @@
 
       const raycaster = new THREE.Raycaster(), chEl = document.getElementById("crosshair"), flashEl = document.getElementById("damage-flash");
       function finishFFA(win) {
-        match.active = false; if (document.exitPointerLock) { try { document.exitPointerLock(); } catch {} }
+        match.active = false; match.firing = false; if (document.exitPointerLock) { try { document.exitPointerLock(); } catch {} }
         hudEl.classList.remove("active"); resultModal.classList.add("active");
         document.getElementById("res-title").textContent = win ? "솔로 개인전 1위!" : "탈락";
         document.getElementById("res-body").innerHTML = `맵: <b>${curMap.name}</b><br>결과: ${win ? "최후 생존 (2x 코인 보너스)" : "전투 불능"}<br>총 처치: ${profile.kills}<br>보유 코인: <b>${coinText()}</b>`;
@@ -719,7 +729,13 @@
           let lad = null; for (const l of ladders) if (Math.hypot(playerPos.x-l.x, playerPos.z-l.z) < 2.6 && playerPos.y-3.6 <= l.topY+1 && playerPos.y >= l.bottomY-0.5) { lad = l; break; }
           match.onLadder = !!(lad && (fwd > 0.15 || (playerPos.y-3.6 < lad.topY-0.3 && Math.hypot(playerPos.x-lad.x, playerPos.z-lad.z) < 1.8)));
           if (match.onLadder && lad) { match.vy = 0; playerPos.y += (fwd >= -0.1 ? 1 : -1) * MATCH_SPEED * 0.8 * dt; if (playerPos.y - 3.6 >= lad.topY - 0.25) { playerPos.y = lad.deck.topY + 3.6; playerPos.z = lad.deck.maxZ - 2.2; match.onLadder = false; } }
-          else { slideMove(playerPos, mx * MATCH_SPEED * dt, mz * MATCH_SPEED * dt, 1.1); match.vy -= 28 * dt; playerPos.y += match.vy * dt; const fy = getFloor(playerPos.x, playerPos.z, playerPos.y) + 3.6; if (playerPos.y < fy) { playerPos.y = fy; match.vy = 0; } }
+          else {
+            slideMove(playerPos, mx * MATCH_SPEED * dt, mz * MATCH_SPEED * dt, 1.1);
+            match.vy -= 28 * dt; playerPos.y += match.vy * dt;
+            const fy = getFloor(playerPos.x, playerPos.z, playerPos.y) + 3.6;
+            if (playerPos.y <= fy) { playerPos.y = fy; match.vy = 0; match.grounded = true; }
+            else match.grounded = false;
+          }
 
           const moving = Math.hypot(mx, mz) > 0.1;
           fpGroup.position.set(Math.cos(now * 0.006) * (moving ? 0.012 : 0), moving ? Math.sin(now * 0.012) * 0.018 : 0, Math.max(0, 1 - (now - match.lastFire) / 110) * 0.09);
@@ -729,40 +745,97 @@
           if (now - match.lastAtk > 3000 && now - match.lastDmg > 3000) { regenEl.textContent = "(회복 중)"; if (now - match.lastRegen >= 3000 && match.hp < MAX_HP) { match.hp = Math.min(MAX_HP, match.hp + 45); match.lastRegen = now; } }
           else regenEl.textContent = "";
 
+          // Player raycast hit detection (reliable even when moving)
           const gun = GUNS[profile.equippedGun], skin = SKINS[profile.equippedSkin] || SKINS[0];
+          camera.updateMatrixWorld();
           raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
           const hits = raycaster.intersectObjects(bots.map(b => b.rig.hitMesh), false);
-          let aim = null;
-          if (hits.length && hits[0].distance < 130) { const b = bots.find(x => x.rig.hitMesh === hits[0].object); if (b && hasLOS(playerPos, new THREE.Vector3(b.x, b.y + 3.2, b.z))) aim = { b, pt: hits[0].point }; }
-          chEl.classList.toggle("hit", !!aim);
-          if (aim && !match.reloading && match.ammo > 0 && now - match.lastFire >= gun.fireInterval * 1000) {
-            match.lastFire = now; match.lastAtk = now; match.ammo--; muzzleLight.intensity = 5.2; playShotSFX(360);
+          const aimBot = hits.length && hits[0].distance < 150 ? bots.find(b => b.rig.hitMesh === hits[0].object) : null;
+          chEl.classList.toggle("hit", !!aimBot);
+
+          if ((match.firing || aimBot) && !match.reloading && match.ammo > 0 && now - match.lastFire >= gun.fireInterval * 1000) {
+            match.lastFire = now; match.lastAtk = now; match.ammo--; muzzleFlash.intensity = 5.2; playShotSFX(360);
             const mw = new THREE.Vector3(0.28, -0.23, -1.35).applyMatrix4(camera.matrixWorld);
-            spawnBulletBeam(mw, aim.pt, skin.legendary ? skin.color : 0x00f5d4, 0.11);
-            aim.b.hp -= BASE_DMG; aim.b.rig.hpBar.update(aim.b.hp);
-            if (aim.b.hp <= 0) { scene.remove(aim.b.rig.root); bots.splice(bots.indexOf(aim.b), 1); profile.kills++; }
+            const targetPt = aimBot ? hits[0].point : raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, 90);
+            spawnBulletBeam(mw, targetPt, skin.legendary ? skin.color : 0x00f5d4, 0.11);
+            if (aimBot) {
+              aimBot.hp -= BASE_DMG;
+              aimBot.rig.hpBar.update(aimBot.hp);
+              if (aimBot.hp <= 0) {
+                scene.remove(aimBot.rig.root);
+                const idx = bots.indexOf(aimBot);
+                if (idx >= 0) bots.splice(idx, 1);
+                profile.kills++;
+              }
+            }
             if (match.ammo === 0) doReload();
           }
+
+          // Frame damage accumulators so multiple shooters deal full combined damage
+          let playerFrameDmg = 0;
+          const botFrameDmg = new Map();
 
           for (let i = 0; i < bots.length; i++) {
             const b = bots[i];
             if (b.reloading && now >= b.reloadUntil) { b.reloading = false; b.ammo = b.maxAmmo; }
-            let nearest = { x: playerPos.x, y: playerPos.y - 3.6, z: playerPos.z, isPlayer: true, botRef: null }, bestDist = Math.hypot(playerPos.x - b.x, playerPos.z - b.z);
-            for (let j = 0; j < bots.length; j++) { if (i === j) continue; const d = Math.hypot(bots[j].x - b.x, bots[j].z - b.z); if (d < bestDist) { bestDist = d; nearest = { x: bots[j].x, y: bots[j].y, z: bots[j].z, isPlayer: false, botRef: bots[j] }; } }
-            const dx = nearest.x - b.x, dz = nearest.z - b.z, dist = bestDist || 1; let moved = false;
-            if (dist > 14) { const p = { x: b.x, y: b.y + 2.2, z: b.z }; slideMove(p, (dx/dist)*MATCH_SPEED*0.72*dt, (dz/dist)*MATCH_SPEED*0.72*dt, 1.2); b.x = p.x; b.z = p.z; moved = true; }
-            b.y = getTerrainHeight(b.x, b.z); b.rig.root.position.set(b.x, b.y, b.z); b.rig.root.lookAt(nearest.x, b.y, nearest.z);
-            b.stride += dt * (moved ? 9 : 1.5); const swing = moved ? Math.sin(b.stride) * 0.55 : 0;
+
+            if (now >= b.nextMoveAt) {
+              b.strafeSign = (Math.random() < 0.5 ? -1 : 1);
+              b.forwardBias = (Math.random() * 1.4 - 0.5); // -0.5 ~ +0.9
+              b.nextMoveAt = now + 550 + Math.random() * 750;
+            }
+
+            let nearest = { x: playerPos.x, y: playerPos.y - 3.6, z: playerPos.z, isPlayer: true, botRef: null };
+            let bestDist = Math.hypot(playerPos.x - b.x, playerPos.z - b.z);
+            for (let j = 0; j < bots.length; j++) {
+              if (i === j) continue;
+              const d = Math.hypot(bots[j].x - b.x, bots[j].z - b.z);
+              if (d < bestDist) { bestDist = d; nearest = { x: bots[j].x, y: bots[j].y, z: bots[j].z, isPlayer: false, botRef: bots[j] }; }
+            }
+
+            const dx = nearest.x - b.x, dz = nearest.z - b.z, dist = bestDist || 1;
+            const dirX = dx / dist, dirZ = dz / dist;
+            const perpX = -dirZ * b.strafeSign, perpZ = dirX * b.strafeSign;
+            const radial = dist > 26 ? 0.85 : (dist < 12 ? -0.65 : b.forwardBias);
+            let moveX = dirX * radial + perpX * 0.95, moveZ = dirZ * radial + perpZ * 0.95;
+            const mlBot = Math.hypot(moveX, moveZ) || 1; moveX /= mlBot; moveZ /= mlBot;
+
+            const p = { x: b.x, y: b.y + 2.2, z: b.z };
+            slideMove(p, moveX * MATCH_SPEED * 0.76 * dt, moveZ * MATCH_SPEED * 0.76 * dt, 1.2);
+            b.x = p.x; b.z = p.z;
+            b.y = getTerrainHeight(b.x, b.z);
+            b.rig.root.position.set(b.x, b.y, b.z);
+            b.rig.root.lookAt(nearest.x, b.y, nearest.z);
+
+            b.stride += dt * 10;
+            const swing = Math.sin(b.stride) * 0.6;
             b.rig.leftLeg.rotation.x = swing; b.rig.rightLeg.rotation.x = -swing; b.rig.leftArm.rotation.x = -swing * 0.5;
             b.rig.hpBar.sprite.lookAt(camera.position);
 
-            const eye = new THREE.Vector3(b.x, b.y + 3.6, b.z), tgt = new THREE.Vector3(nearest.x, nearest.y + 3.0, nearest.z);
-            if (!b.reloading && b.ammo > 0 && dist < 95 && hasLOS(eye, tgt) && now - b.lastShot > 950) {
+            if (!b.reloading && b.ammo > 0 && dist < 105 && now - b.lastShot > 900) {
               b.lastShot = now; b.ammo--;
+              const eye = new THREE.Vector3(b.x, b.y + 3.6, b.z);
+              const tgt = new THREE.Vector3(nearest.x, nearest.y + 3.0, nearest.z);
               spawnBulletBeam(eye, tgt, nearest.isPlayer ? 0xff3355 : 0xffd166, 0.08);
-              if (nearest.isPlayer) { match.hp = Math.max(0, match.hp - BASE_DMG); match.lastDmg = now; flashEl.style.opacity = "0.85"; setTimeout(() => { flashEl.style.opacity = "0"; }, 110); }
-              else if (nearest.botRef) { nearest.botRef.hp -= BASE_DMG; nearest.botRef.rig.hpBar.update(nearest.botRef.hp); if (nearest.botRef.hp <= 0) { const idx = bots.indexOf(nearest.botRef); if (idx >= 0) { scene.remove(bots[idx].rig.root); bots.splice(idx, 1); if (idx < i) i--; } } }
+              if (nearest.isPlayer) playerFrameDmg += BASE_DMG;
+              else if (nearest.botRef) botFrameDmg.set(nearest.botRef.id, (botFrameDmg.get(nearest.botRef.id) || 0) + BASE_DMG);
               if (b.ammo <= 0) { b.reloading = true; b.reloadUntil = now + 1300; }
+            }
+          }
+
+          if (playerFrameDmg > 0) {
+            match.hp = Math.max(0, match.hp - playerFrameDmg);
+            match.lastDmg = now;
+            flashEl.style.opacity = "0.9";
+            setTimeout(() => { flashEl.style.opacity = "0"; }, 120);
+          }
+          for (let i = bots.length - 1; i >= 0; i--) {
+            const b = bots[i];
+            const dmg = botFrameDmg.get(b.id) || 0;
+            if (dmg > 0) {
+              b.hp -= dmg;
+              b.rig.hpBar.update(b.hp);
+              if (b.hp <= 0) { scene.remove(b.rig.root); bots.splice(i, 1); }
             }
           }
 
