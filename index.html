@@ -118,7 +118,6 @@
     <div style="height:10px;"></div>
   </div>
 
-  <!-- Settings Modal -->
   <div id="settings-modal" class="overlay">
     <div class="card col" style="max-width:420px;">
       <h2 style="margin:0;">설정</h2>
@@ -134,23 +133,15 @@
     </div>
   </div>
 
-  <!-- Sound Modal -->
   <div id="sound-modal" class="overlay">
     <div class="card col" style="max-width:380px;">
       <h2 style="margin:0;">소리</h2>
-      <div class="row" style="justify-content:space-between;">
-        <span>배경음악</span>
-        <button id="btn-toggle-bgm" class="cyan">ON</button>
-      </div>
-      <div class="row" style="justify-content:space-between;">
-        <span>효과음</span>
-        <button id="btn-toggle-sfx" class="cyan">ON</button>
-      </div>
+      <div class="row" style="justify-content:space-between;"><span>배경음악</span><button id="btn-toggle-bgm" class="cyan">ON</button></div>
+      <div class="row" style="justify-content:space-between;"><span>효과음</span><button id="btn-toggle-sfx" class="cyan">ON</button></div>
       <button id="btn-close-sound" class="alt">닫기</button>
     </div>
   </div>
 
-  <!-- Code Modal (intentionally NO hints about codes) -->
   <div id="code-modal" class="overlay">
     <div class="card col" style="max-width:380px;">
       <h2 style="margin:0;">코드</h2>
@@ -262,7 +253,6 @@
         { id:9, name:"황금 신전", sky:0x473619, fog:0x6e5427, ground:0x8f743e, accent:0xffd166, hill:1.7, tex:"grid" }
       ];
 
-      // Distinct color pairs per gun (e.g. red+gray, blue+yellow, etc.)
       const GUN_COLORS = [
         [0xdc2626, 0x94a3b8], [0x2563eb, 0xfacc15], [0x16a34a, 0xe2e8f0], [0xea580c, 0x38bdf8],
         [0x9333ea, 0xfde047], [0x0d9488, 0xfb7185], [0xe11d48, 0x4ade80], [0x0284c7, 0xffedd5],
@@ -278,7 +268,6 @@
         fireInterval: Math.max(0.09, 0.24 - i * 0.006), reloadMs: Math.max(650, 1300 - i * 25),
         bodyHex: GUN_COLORS[i][0], trimHex: GUN_COLORS[i][1]
       }));
-
       const NORMAL_SKINS = Array.from({ length: 10 }, (_, i) => ({
         id: i, name: `카모 #${i + 1}`, price: i === 0 ? 0 : i * 90, legendary: false,
         color: [0x2b303a,0x3b4d3b,0x4a5568,0x2c5282,0x553c9a,0x742a2a,0x4a5568,0x285e61,0x5f370e,0x1a202c][i]
@@ -296,42 +285,17 @@
         const body = hexStr(gun.bodyHex), trim = hexStr(gun.trimHex), accent = hexStr(skin.color);
         const barrelLen = gun.arch === "APEX" ? 86 : gun.arch === "TITAN" ? 78 : gun.arch === "VIPER" ? 68 : 60;
         const glow = skin.legendary ? `filter="drop-shadow(0 0 6px ${accent})"` : "";
-        return `
-          <svg viewBox="0 0 220 76" aria-hidden="true">
-            <g ${glow}>
-              <path d="M18 34 L54 34 L50 56 L18 62 Z" fill="${body}" stroke="${trim}" stroke-width="1.4"/>
-              <rect x="52" y="30" width="66" height="22" rx="4" fill="${body}" stroke="${trim}" stroke-width="1.6"/>
-              <rect x="116" y="33" width="${barrelLen - 22}" height="15" rx="3" fill="${trim}"/>
-              ${gun.arch === "VIPER"
-                ? `<rect x="${112 + barrelLen - 22}" y="34" width="34" height="13" rx="5" fill="${body}" stroke="${accent}" stroke-width="1.4"/>`
-                : `<rect x="${112 + barrelLen - 22}" y="37" width="30" height="7" rx="2" fill="${accent}"/>`}
-              ${(gun.arch === "NOVA" || gun.arch === "APEX")
-                ? `<rect x="76" y="17" width="30" height="13" rx="3" fill="#0f172a" stroke="${trim}" stroke-width="1.6"/><line x1="84" y1="23.5" x2="98" y2="23.5" stroke="${accent}" stroke-width="2"/>`
-                : `<rect x="82" y="22" width="22" height="8" rx="2" fill="${trim}"/>`}
-              ${gun.arch === "TITAN"
-                ? `<circle cx="96" cy="60" r="11" fill="${body}" stroke="${trim}" stroke-width="1.6"/>`
-                : `<polygon points="88,52 104,52 98,70 84,70" fill="${trim}"/>`}
-            </g>
-          </svg>`;
+        return `<svg viewBox="0 0 220 76" aria-hidden="true"><g ${glow}><path d="M18 34 L54 34 L50 56 L18 62 Z" fill="${body}" stroke="${trim}" stroke-width="1.4"/><rect x="52" y="30" width="66" height="22" rx="4" fill="${body}" stroke="${trim}" stroke-width="1.6"/><rect x="116" y="33" width="${barrelLen - 22}" height="15" rx="3" fill="${trim}"/>${gun.arch === "VIPER" ? `<rect x="${112 + barrelLen - 22}" y="34" width="34" height="13" rx="5" fill="${body}" stroke="${accent}" stroke-width="1.4"/>` : `<rect x="${112 + barrelLen - 22}" y="37" width="30" height="7" rx="2" fill="${accent}"/>`}${(gun.arch === "NOVA" || gun.arch === "APEX") ? `<rect x="76" y="17" width="30" height="13" rx="3" fill="#0f172a" stroke="${trim}" stroke-width="1.6"/><line x1="84" y1="23.5" x2="98" y2="23.5" stroke="${accent}" stroke-width="2"/>` : `<rect x="82" y="22" width="22" height="8" rx="2" fill="${trim}"/>`}${gun.arch === "TITAN" ? `<circle cx="96" cy="60" r="11" fill="${body}" stroke="${trim}" stroke-width="1.6"/>` : `<polygon points="88,52 104,52 98,70 84,70" fill="${trim}"/>`}</g></svg>`;
       }
-
       function renderSkinSVG(skin) {
         const c = hexStr(skin.color), id = skin.id;
-        if (skin.legendary) {
-          return `<svg viewBox="0 0 220 76" aria-hidden="true"><defs><linearGradient id="lg-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c}"/><stop offset="50%" stop-color="#ffffff" stop-opacity="0.35"/><stop offset="100%" stop-color="#090d16"/></linearGradient></defs><rect x="6" y="6" width="208" height="64" rx="10" fill="url(#lg-${id})" stroke="#ffd166" stroke-width="2"/><polygon points="110,16 128,38 110,60 92,38" fill="#0b101d" stroke="#ffd166" stroke-width="2"/><circle cx="110" cy="38" r="7" fill="${c}"/></svg>`;
-        }
-        const pat = id % 3 === 0 ? `<path d="M0 24 L220 24 M0 52 L220 52" stroke="#fff" stroke-opacity="0.22" stroke-width="6"/>`
-          : id % 3 === 1 ? `<rect x="28" y="14" width="36" height="48" rx="6" fill="#000" fill-opacity="0.22"/><rect x="148" y="14" width="44" height="48" rx="6" fill="#fff" fill-opacity="0.14"/>`
-          : `<circle cx="54" cy="38" r="16" fill="#fff" fill-opacity="0.15"/><circle cx="164" cy="38" r="20" fill="#000" fill-opacity="0.22"/>`;
+        if (skin.legendary) return `<svg viewBox="0 0 220 76" aria-hidden="true"><defs><linearGradient id="lg-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c}"/><stop offset="50%" stop-color="#ffffff" stop-opacity="0.35"/><stop offset="100%" stop-color="#090d16"/></linearGradient></defs><rect x="6" y="6" width="208" height="64" rx="10" fill="url(#lg-${id})" stroke="#ffd166" stroke-width="2"/><polygon points="110,16 128,38 110,60 92,38" fill="#0b101d" stroke="#ffd166" stroke-width="2"/><circle cx="110" cy="38" r="7" fill="${c}"/></svg>`;
+        const pat = id % 3 === 0 ? `<path d="M0 24 L220 24 M0 52 L220 52" stroke="#fff" stroke-opacity="0.22" stroke-width="6"/>` : id % 3 === 1 ? `<rect x="28" y="14" width="36" height="48" rx="6" fill="#000" fill-opacity="0.22"/><rect x="148" y="14" width="44" height="48" rx="6" fill="#fff" fill-opacity="0.14"/>` : `<circle cx="54" cy="38" r="16" fill="#fff" fill-opacity="0.15"/><circle cx="164" cy="38" r="20" fill="#000" fill-opacity="0.22"/>`;
         return `<svg viewBox="0 0 220 76" aria-hidden="true"><rect x="6" y="6" width="208" height="64" rx="10" fill="${c}" stroke="#334155" stroke-width="1.5"/>${pat}</svg>`;
       }
 
-      // Web Audio Sound Engine (BGM + SFX)
       const audio = { ctx: null, bgmOn: true, sfxOn: true, bgmTimer: null };
-      function ensureAudio() {
-        if (!audio.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audio.ctx = new AC(); }
-        if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume().catch(() => {});
-      }
+      function ensureAudio() { if (!audio.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audio.ctx = new AC(); } if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume().catch(() => {}); }
       function playShotSFX(freq = 320) {
         if (!audio.sfxOn) return; ensureAudio(); if (!audio.ctx) return;
         const o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
@@ -353,8 +317,8 @@
       function stopBGM() { if (audio.bgmTimer) { clearInterval(audio.bgmTimer); audio.bgmTimer = null; } }
 
       function defaultProfile(name) { return { name, coins: 400, infiniteCoins: false, wave: 1, kills: 0, ownedGuns: [0], equippedGun: 0, ownedSkins: [0], equippedSkin: 0 }; }
-      function loadAcc() { try { return JSON.parse(localStorage.getItem("ns_acc_v5") || "{}"); } catch { return {}; } }
-      function saveAcc(a) { try { localStorage.setItem("ns_acc_v5", JSON.stringify(a)); } catch {} }
+      function loadAcc() { try { return JSON.parse(localStorage.getItem("ns_acc_v6") || "{}"); } catch { return {}; } }
+      function saveAcc(a) { try { localStorage.setItem("ns_acc_v6", JSON.stringify(a)); } catch {} }
 
       let userKey = null, profile = defaultProfile("게스트");
       function coinText() { return profile.infiniteCoins ? "∞" : profile.coins.toLocaleString(); }
@@ -393,24 +357,15 @@
       document.getElementById("btn-entry-guest").onclick = () => { userKey = null; profile = defaultProfile("게스트"); enterLobby(); };
       document.getElementById("btn-lobby-logout").onclick = () => { persist(); stopBGM(); match.active = false; lobbyEl.classList.remove("active"); entryGate.classList.add("active"); };
 
-      // Settings Modal
-      document.getElementById("btn-open-settings").onclick = () => {
-        document.getElementById("set-nickname").value = profile.name;
-        document.getElementById("set-password").value = "";
-        document.getElementById("set-msg").textContent = "";
-        settingsModal.classList.add("active");
-      };
+      document.getElementById("btn-open-settings").onclick = () => { document.getElementById("set-nickname").value = profile.name; document.getElementById("set-password").value = ""; document.getElementById("set-msg").textContent = ""; settingsModal.classList.add("active"); };
       document.getElementById("btn-close-settings").onclick = () => settingsModal.classList.remove("active");
       document.getElementById("btn-save-settings").onclick = () => {
-        const nick = document.getElementById("set-nickname").value.trim();
-        const pw = document.getElementById("set-password").value;
+        const nick = document.getElementById("set-nickname").value.trim(), pw = document.getElementById("set-password").value;
         if (nick) profile.name = nick;
         if (userKey && pw) { const a = loadAcc(); if (a[userKey]) { a[userKey].pw = pw; saveAcc(a); } }
-        persist(); refreshLobbyBoxes();
-        document.getElementById("set-msg").textContent = "저장되었습니다.";
+        persist(); refreshLobbyBoxes(); document.getElementById("set-msg").textContent = "저장되었습니다.";
       };
 
-      // Sound Modal
       function refreshSoundButtons() {
         const b = document.getElementById("btn-toggle-bgm"), s = document.getElementById("btn-toggle-sfx");
         b.textContent = audio.bgmOn ? "ON" : "OFF"; b.className = audio.bgmOn ? "cyan" : "alt";
@@ -421,22 +376,13 @@
       document.getElementById("btn-toggle-bgm").onclick = () => { audio.bgmOn = !audio.bgmOn; if (audio.bgmOn) { ensureAudio(); startBGM(); } else stopBGM(); refreshSoundButtons(); };
       document.getElementById("btn-toggle-sfx").onclick = () => { audio.sfxOn = !audio.sfxOn; refreshSoundButtons(); };
 
-      // Code Modal (no hints)
       document.getElementById("btn-open-code").onclick = () => { document.getElementById("code-input").value = ""; document.getElementById("code-status").textContent = ""; codeModal.classList.add("active"); };
       document.getElementById("btn-close-code").onclick = () => codeModal.classList.remove("active");
       document.getElementById("btn-code-apply").onclick = () => {
-        const val = document.getElementById("code-input").value.trim();
-        const st = document.getElementById("code-status");
-        if (val === "제작자") {
-          profile.ownedGuns = GUNS.map(g => g.id);
-          profile.ownedSkins = SKINS.map(s => s.id);
-          persist(); refreshLobbyBoxes(); st.textContent = "OK";
-        } else if (val === "무한코인") {
-          profile.infiniteCoins = true;
-          persist(); refreshLobbyBoxes(); st.textContent = "OK";
-        } else {
-          st.textContent = "—";
-        }
+        const val = document.getElementById("code-input").value.trim(), st = document.getElementById("code-status");
+        if (val === "제작자") { profile.ownedGuns = GUNS.map(g => g.id); profile.ownedSkins = SKINS.map(s => s.id); persist(); refreshLobbyBoxes(); st.textContent = "OK"; }
+        else if (val === "무한코인") { profile.infiniteCoins = true; persist(); refreshLobbyBoxes(); st.textContent = "OK"; }
+        else st.textContent = "—";
       };
 
       const roomState = { active:false, isHost:false, code:"", players:1 };
@@ -499,7 +445,6 @@
         MAPS.forEach(m => { const d = document.createElement("div"); d.className = "item"; d.innerHTML = `<b>${m.id + 1}. ${m.name}</b><span style="font-size:12px;color:#9fb2d8;">텍스처 ${m.tex} · 굴곡 ${m.hill.toFixed(1)}</span>`; mBox.appendChild(d); });
       }
 
-      // Three.js Engine
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
       renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(innerWidth, innerHeight);
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -539,24 +484,19 @@
         barrel.scale.set(1, gun.arch === "APEX" ? 1.35 : 1, gun.arch === "APEX" ? 1.3 : 1);
       }
 
-      // HP Sprite above each AI enemy
       function createHpSprite() {
-        const canvas = document.createElement("canvas"); canvas.width = 256; canvas.height = 64;
-        const ctx = canvas.getContext("2d");
+        const canvas = document.createElement("canvas"); canvas.width = 256; canvas.height = 64; const ctx = canvas.getContext("2d");
         const tex = new THREE.CanvasTexture(canvas);
-        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
-        const sprite = new THREE.Sprite(mat); sprite.scale.set(3.8, 0.95, 1); sprite.position.set(0, 5.2, 0);
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+        sprite.scale.set(3.8, 0.95, 1); sprite.position.set(0, 5.2, 0);
         function update(hp) {
           const ratio = Math.max(0, hp / MAX_HP);
-          ctx.clearRect(0, 0, 256, 64);
-          ctx.fillStyle = "rgba(7,10,18,0.78)"; ctx.fillRect(8, 8, 240, 48);
+          ctx.clearRect(0, 0, 256, 64); ctx.fillStyle = "rgba(7,10,18,0.78)"; ctx.fillRect(8, 8, 240, 48);
           ctx.fillStyle = ratio > 0.4 ? "#00f5d4" : "#ff3355"; ctx.fillRect(14, 14, Math.round(228 * ratio), 14);
-          ctx.fillStyle = "#ffffff"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "center";
-          ctx.fillText(`HP ${Math.ceil(hp)}`, 128, 49);
+          ctx.fillStyle = "#ffffff"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "center"; ctx.fillText(`HP ${Math.ceil(hp)}`, 128, 49);
           tex.needsUpdate = true;
         }
-        update(MAX_HP);
-        return { sprite, update };
+        update(MAX_HP); return { sprite, update };
       }
 
       function createHumanoidRig(teamColor, suitColor) {
@@ -651,8 +591,25 @@
         return true;
       }
 
-      const tracers = [];
-      function addTracer(a, b, color) { const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a.clone(), b.clone()]), new THREE.LineBasicMaterial({ color })); scene.add(line); tracers.push({ line, life: 0.12 }); }
+      // Visible 3D bullets + beams + hit sparks
+      const projectiles = [];
+      function spawnBulletBeam(from, to, colorHex, radius = 0.085) {
+        const dir = new THREE.Vector3().subVectors(to, from);
+        const len = Math.max(0.2, dir.length());
+        const mid = new THREE.Vector3().addVectors(from, to).multiplyScalar(0.5);
+
+        const beamMat = new THREE.MeshBasicMaterial({ color: colorHex });
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 8), beamMat);
+        beam.position.copy(mid);
+        beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        scene.add(beam);
+
+        const slug = new THREE.Mesh(new THREE.SphereGeometry(radius * 2.1, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        slug.position.copy(to);
+        scene.add(slug);
+
+        projectiles.push({ beam, slug, life: 0.18, maxLife: 0.18 });
+      }
 
       const match = { active:false, startedAt:0, botCount:5, hp:MAX_HP, vy:0, onLadder:false, ammo:30, reloading:false, lastFire:0, lastAtk:-9999, lastDmg:-9999, lastRegen:0 };
       const playerPos = new THREE.Vector3(0, 4, 46);
@@ -746,7 +703,12 @@
       function loop(now) {
         requestAnimationFrame(loop);
         const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
-        for (let i = tracers.length - 1; i >= 0; i--) { tracers[i].life -= dt; if (tracers[i].life <= 0) { scene.remove(tracers[i].line); tracers.splice(i, 1); } }
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const pr = projectiles[i]; pr.life -= dt;
+          const k = Math.max(0.05, pr.life / pr.maxLife);
+          pr.beam.scale.set(k, 1, k); pr.slug.scale.setScalar(k * 1.4);
+          if (pr.life <= 0) { scene.remove(pr.beam); scene.remove(pr.slug); pr.beam.geometry.dispose(); pr.slug.geometry.dispose(); projectiles.splice(i, 1); }
+        }
         muzzleFlash.intensity = Math.max(0, muzzleFlash.intensity - dt * 50);
 
         if (match.active) {
@@ -767,15 +729,16 @@
           if (now - match.lastAtk > 3000 && now - match.lastDmg > 3000) { regenEl.textContent = "(회복 중)"; if (now - match.lastRegen >= 3000 && match.hp < MAX_HP) { match.hp = Math.min(MAX_HP, match.hp + 45); match.lastRegen = now; } }
           else regenEl.textContent = "";
 
-          const gun = GUNS[profile.equippedGun];
+          const gun = GUNS[profile.equippedGun], skin = SKINS[profile.equippedSkin] || SKINS[0];
           raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
           const hits = raycaster.intersectObjects(bots.map(b => b.rig.hitMesh), false);
           let aim = null;
           if (hits.length && hits[0].distance < 130) { const b = bots.find(x => x.rig.hitMesh === hits[0].object); if (b && hasLOS(playerPos, new THREE.Vector3(b.x, b.y + 3.2, b.z))) aim = { b, pt: hits[0].point }; }
           chEl.classList.toggle("hit", !!aim);
           if (aim && !match.reloading && match.ammo > 0 && now - match.lastFire >= gun.fireInterval * 1000) {
-            match.lastFire = now; match.lastAtk = now; match.ammo--; muzzleLight.intensity = 4.6; playShotSFX(360);
-            addTracer(new THREE.Vector3(0.28, -0.23, -1.35).applyMatrix4(camera.matrixWorld), aim.pt, 0x00f5d4);
+            match.lastFire = now; match.lastAtk = now; match.ammo--; muzzleLight.intensity = 5.2; playShotSFX(360);
+            const mw = new THREE.Vector3(0.28, -0.23, -1.35).applyMatrix4(camera.matrixWorld);
+            spawnBulletBeam(mw, aim.pt, skin.legendary ? skin.color : 0x00f5d4, 0.11);
             aim.b.hp -= BASE_DMG; aim.b.rig.hpBar.update(aim.b.hp);
             if (aim.b.hp <= 0) { scene.remove(aim.b.rig.root); bots.splice(bots.indexOf(aim.b), 1); profile.kills++; }
             if (match.ammo === 0) doReload();
@@ -784,7 +747,6 @@
           for (let i = 0; i < bots.length; i++) {
             const b = bots[i];
             if (b.reloading && now >= b.reloadUntil) { b.reloading = false; b.ammo = b.maxAmmo; }
-
             let nearest = { x: playerPos.x, y: playerPos.y - 3.6, z: playerPos.z, isPlayer: true, botRef: null }, bestDist = Math.hypot(playerPos.x - b.x, playerPos.z - b.z);
             for (let j = 0; j < bots.length; j++) { if (i === j) continue; const d = Math.hypot(bots[j].x - b.x, bots[j].z - b.z); if (d < bestDist) { bestDist = d; nearest = { x: bots[j].x, y: bots[j].y, z: bots[j].z, isPlayer: false, botRef: bots[j] }; } }
             const dx = nearest.x - b.x, dz = nearest.z - b.z, dist = bestDist || 1; let moved = false;
@@ -797,12 +759,9 @@
             const eye = new THREE.Vector3(b.x, b.y + 3.6, b.z), tgt = new THREE.Vector3(nearest.x, nearest.y + 3.0, nearest.z);
             if (!b.reloading && b.ammo > 0 && dist < 95 && hasLOS(eye, tgt) && now - b.lastShot > 950) {
               b.lastShot = now; b.ammo--;
-              addTracer(eye, tgt, nearest.isPlayer ? 0xff3355 : 0xffd166);
+              spawnBulletBeam(eye, tgt, nearest.isPlayer ? 0xff3355 : 0xffd166, 0.08);
               if (nearest.isPlayer) { match.hp = Math.max(0, match.hp - BASE_DMG); match.lastDmg = now; flashEl.style.opacity = "0.85"; setTimeout(() => { flashEl.style.opacity = "0"; }, 110); }
-              else if (nearest.botRef) {
-                nearest.botRef.hp -= BASE_DMG; nearest.botRef.rig.hpBar.update(nearest.botRef.hp);
-                if (nearest.botRef.hp <= 0) { const idx = bots.indexOf(nearest.botRef); if (idx >= 0) { scene.remove(bots[idx].rig.root); bots.splice(idx, 1); if (idx < i) i--; } }
-              }
+              else if (nearest.botRef) { nearest.botRef.hp -= BASE_DMG; nearest.botRef.rig.hpBar.update(nearest.botRef.hp); if (nearest.botRef.hp <= 0) { const idx = bots.indexOf(nearest.botRef); if (idx >= 0) { scene.remove(bots[idx].rig.root); bots.splice(idx, 1); if (idx < i) i--; } } }
               if (b.ammo <= 0) { b.reloading = true; b.reloadUntil = now + 1300; }
             }
           }
