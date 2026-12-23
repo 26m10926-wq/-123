@@ -137,7 +137,7 @@
     </div>
     <div id="lobby-center">
       <div class="big-box ai">
-        <div><h2>AI와 매칭</h2><p style="color:#b8c8e6;font-size:14px;line-height:1.55;">랜덤 맵 룰렛 후 9명 AI 개인전 (HP 5000).<br>AI들도 사다리 타고 지붕 추격 &amp; 교전.</p></div>
+        <div><h2>AI와 매칭</h2><p style="color:#b8c8e6;font-size:14px;line-height:1.55;">랜덤 맵 룰렛 후 9명 AI 개인전 (HP 5000).<br>AI들도 사다리 타고 지붕 추격 & 교전.</p></div>
         <button id="btn-box-ai" class="gold" style="padding:15px;font-size:16px;">매칭 시작</button>
       </div>
       <div class="big-box host">
@@ -393,15 +393,18 @@
         ["SR-09 SERAPH", 7, 0x831843, 0xffd166, 3900],
         ["SR-10 ZENITH", 7, 0x78350f, 0xffffff, 4800]
       ];
+      const SNIPER_MIN_P = SNIPER_SPECS[0][4], SNIPER_MAX_P = SNIPER_SPECS[SNIPER_SPECS.length - 1][4];
       const SNIPER_GUNS = SNIPER_SPECS.map(([baseName, mag, bodyHex, trimHex, price], idx) => {
         const id = 100 + idx;
+        const priceRatio = (price - SNIPER_MIN_P) / Math.max(1, SNIPER_MAX_P - SNIPER_MIN_P);
+        const dmgMult = 6.0 + priceRatio * 4.5;
         return {
           id, category: "sniper", arch: `SNIPER-${idx + 1}`, name: baseName,
           tierNames: { 1: baseName, 2: `${baseName} MK-II (+1)`, 3: `${baseName} OMEGA (+2)` },
           price, mag,
           fireInterval: 1.5,
           reloadMs: 3600 - idx * 60,
-          range: 340, splashRadius: 0, dmgMult: 6.0, distanceScale: 0.018,
+          range: 340, splashRadius: 0, dmgMult, distanceScale: 0.018 + priceRatio * 0.012,
           bodyHex, trimHex
         };
       });
@@ -414,15 +417,18 @@
         ["BZ-05 NOVA-X", 3, 0x581c87, 0xfde047, 6800, 18],
         ["BZ-06 DOOMSDAY", 3, 0x450a0a, 0xffd166, 9200, 20]
       ];
+      const BAZOOKA_MIN_P = BAZOOKA_SPECS[0][4], BAZOOKA_MAX_P = BAZOOKA_SPECS[BAZOOKA_SPECS.length - 1][4];
       const BAZOOKA_GUNS = BAZOOKA_SPECS.map(([baseName, mag, bodyHex, trimHex, price, splash], idx) => {
         const id = 200 + idx;
+        const priceRatio = (price - BAZOOKA_MIN_P) / Math.max(1, BAZOOKA_MAX_P - BAZOOKA_MIN_P);
+        const dmgMult = 12.0 + priceRatio * 6.0;
         return {
           id, category: "bazooka", arch: `BAZOOKA-${idx + 1}`, name: baseName,
           tierNames: { 1: baseName, 2: `${baseName} MK-II (+1)`, 3: `${baseName} OMEGA (+2)` },
           price, mag,
           fireInterval: 1.25,
           reloadMs: 2800 - idx * 80,
-          range: 95, splashRadius: splash, dmgMult: 12.0, distanceScale: 0,
+          range: 95, splashRadius: splash, dmgMult, distanceScale: 0,
           bodyHex, trimHex
         };
       });
@@ -497,7 +503,6 @@
         return `<svg viewBox="0 0 220 76" aria-hidden="true"><rect x="6" y="6" width="208" height="64" rx="10" fill="${c}" stroke="#334155" stroke-width="1.5"/>${pat}</svg>`;
       }
 
-      // 활기찬 BGM + 3배 볼륨 오디오 엔진
       const audio = { ctx: null, master: null, bgmOn: true, sfxOn: true, bgmTimer: null, step: 0 };
       function ensureAudio() {
         if (!audio.ctx) {
@@ -505,7 +510,7 @@
           if (AC) {
             audio.ctx = new AC();
             audio.master = audio.ctx.createGain();
-            audio.master.gain.value = 3.0; // 기존 대비 3배 볼륨
+            audio.master.gain.value = 3.0;
             audio.master.connect(audio.ctx.destination);
           }
         }
@@ -515,7 +520,6 @@
         if (!audio.sfxOn) return; ensureAudio(); if (!audio.ctx || !audio.master) return;
         const t = audio.ctx.currentTime;
         if (category === "sniper") {
-          // 타아아아앙! 길고 묵직한 초고속 스나이퍼 사운드
           const o1 = audio.ctx.createOscillator(), g1 = audio.ctx.createGain();
           o1.type = "sawtooth";
           o1.frequency.setValueAtTime(1450, t);
@@ -550,7 +554,6 @@
           o.connect(g); g.connect(audio.master); o.start(t); o.stop(t + 0.6);
           return;
         }
-        // AK: 탕!
         const o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
         o.type = "sawtooth"; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.085);
         g.gain.setValueAtTime(0.24, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
@@ -569,31 +572,18 @@
         const lead = [440, 523.25, 659.25, 587.33, 783.99, 659.25, 880, 659.25];
         audio.bgmTimer = setInterval(() => {
           if (!audio.bgmOn || !audio.ctx || !audio.master || audio.ctx.state !== "running") return;
-          const t = audio.ctx.currentTime;
-          const idx = audio.step++;
-
-          // 쿵-짝 베이스
+          const t = audio.ctx.currentTime, idx = audio.step++;
           const bo = audio.ctx.createOscillator(), bg = audio.ctx.createGain();
-          bo.type = "sawtooth";
-          bo.frequency.setValueAtTime(bass[idx % bass.length], t);
-          bg.gain.setValueAtTime(0.14, t);
-          bg.gain.exponentialRampToValueAtTime(0.001, t + 0.21);
+          bo.type = "sawtooth"; bo.frequency.setValueAtTime(bass[idx % bass.length], t);
+          bg.gain.setValueAtTime(0.14, t); bg.gain.exponentialRampToValueAtTime(0.001, t + 0.21);
           bo.connect(bg); bg.connect(audio.master); bo.start(t); bo.stop(t + 0.22);
-
-          // 활기찬 신스 멜로디
           const lo = audio.ctx.createOscillator(), lg = audio.ctx.createGain();
-          lo.type = "square";
-          lo.frequency.setValueAtTime(lead[idx % lead.length], t);
-          lg.gain.setValueAtTime(0.075, t);
-          lg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+          lo.type = "square"; lo.frequency.setValueAtTime(lead[idx % lead.length], t);
+          lg.gain.setValueAtTime(0.075, t); lg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
           lo.connect(lg); lg.connect(audio.master); lo.start(t); lo.stop(t + 0.17);
-
-          // 하이햇 펄스
           const ho = audio.ctx.createOscillator(), hg = audio.ctx.createGain();
-          ho.type = "triangle";
-          ho.frequency.setValueAtTime(idx % 2 === 0 ? 2400 : 3200, t);
-          hg.gain.setValueAtTime(0.055, t);
-          hg.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+          ho.type = "triangle"; ho.frequency.setValueAtTime(idx % 2 === 0 ? 2400 : 3200, t);
+          hg.gain.setValueAtTime(0.055, t); hg.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
           ho.connect(hg); hg.connect(audio.master); ho.start(t); ho.stop(t + 0.05);
         }, 220);
       }
@@ -849,9 +839,9 @@
           const owned = profile.ownedGuns.includes(g.id), eq = profile.equippedGun === g.id, lv = getGunLevel(g.id);
           const stats = getGunStats(g, lv);
           const specText = g.category === "sniper"
-            ? `데미지 ${stats.dmg} (거리↑) · 탄창 ${stats.mag} · 쿨 1.5s`
+            ? `데미지 ${stats.dmg} (${g.dmgMult.toFixed(1)}x·거리↑) · 탄창 ${stats.mag}`
             : g.category === "bazooka"
-              ? `폭발 ${stats.dmg} · 탄창 ${stats.mag} · 중거리`
+              ? `폭발 ${stats.dmg} (${g.dmgMult.toFixed(1)}x) · 탄창 ${stats.mag}`
               : `강화 Lv.${lv}/3 · 탄창 ${stats.mag}`;
           const d = document.createElement("div"); d.className = "item";
           d.innerHTML = `<div class="thumb">${renderGunSVG(g, activeSkin, lv)}</div><b>${getGunDisplayName(g, lv)}</b><span style="font-size:12px;color:#9fb2d8;">${specText}</span><span style="font-size:12px;color:var(--gold);">${owned ? "보유중" : g.price.toLocaleString() + " 코인"}</span>`;
