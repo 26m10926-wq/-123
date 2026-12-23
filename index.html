@@ -376,7 +376,7 @@
           tierNames: { 1: baseName, 2: `${baseName} MK-II (+1)`, 3: `${baseName} OMEGA (+2)` },
           price: i === 0 ? 0 : i * 120, mag: 24 + (i % 6) * 6,
           fireInterval: Math.max(0.11, 0.24 - i * 0.006), reloadMs: Math.max(650, 1300 - i * 25),
-          range: 240, splashRadius: 0, dmgMult: 1.0, distanceScale: 0,
+          range: 240, splashRadius: 0, dmgMult: 1.15, distanceScale: 0,
           bodyHex: GUN_COLORS[i][0], trimHex: GUN_COLORS[i][1]
         };
       });
@@ -783,7 +783,7 @@
         if (msg.type === "ROOM_JOIN" && roomState.active) { if (!roomState.members.includes(msg.name)) roomState.members.push(msg.name); roomState.players = roomState.members.length; updateRoomUI(); if (roomState.isHost) emitNetEvent({ type: "ROOM_SYNC", members: roomState.members }); }
         if (msg.type === "ROOM_SYNC" && roomState.active) { roomState.members = msg.members || roomState.members; roomState.players = roomState.members.length; updateRoomUI(); }
         if (msg.type === "ROOM_START" && roomState.active) { roomModal.classList.remove("active"); startMatch(0, msg.mapId, true); }
-        if (msg.type === "PLAYER_STATE" && match.active) { const rp = ensureRemotePeerRig(msg.sender, msg.name); rp.x = msg.x; rp.y = msg.y; rp.z = msg.z; rp.hp = msg.hp; rp.rig.root.position.set(rp.x, rp.y, rp.z); rp.rig.root.rotation.y = msg.yaw || 0; rp.rig.hpBar.update(rp.hp); }
+        if (msg.type === "PLAYER_STATE" && (match.active || roomState.active)) { const rp = ensureRemotePeerRig(msg.sender, msg.name); rp.x = msg.x; rp.y = msg.y; rp.z = msg.z; rp.hp = msg.hp; rp.rig.root.position.set(rp.x, rp.y, rp.z); rp.rig.root.rotation.y = msg.yaw || 0; rp.rig.hpBar.update(rp.hp); }
         if (msg.type === "PLAYER_SHOT" && match.active) { spawnBulletBeam(new THREE.Vector3(msg.fx, msg.fy, msg.fz), new THREE.Vector3(msg.tx, msg.ty, msg.tz), 0x00f5d4, 0.11); if (msg.targetPeer === peerId && typeof msg.dmg === "number") { match.hp = Math.max(0, match.hp - msg.dmg); match.lastDmg = performance.now(); flashEl.style.opacity = "0.9"; setTimeout(() => { flashEl.style.opacity = "0"; }, 120); } }
       }
       if (roomChannel) roomChannel.onmessage = e => handleNetMessage(e.data);
@@ -1483,6 +1483,15 @@
             const targetPt = aimHit ? aimHit.point : camera.position.clone().addScaledVector(camDir, wallDist);
             const beamColor = gun.category === "bazooka" ? 0xff9f1c : gun.category === "sniper" ? 0x38bdf8 : (lv === 3 ? 0xffd166 : (skin.legendary ? skin.color : 0x00f5d4));
             spawnBulletBeam(mw, targetPt, beamColor, gun.category === "bazooka" ? 0.35 : gun.category === "sniper" ? 0.14 : 0.11);
+            if (roomState.active && match.mode === "ffa") {
+              emitNetEvent({
+                type: "PLAYER_SHOT",
+                fx: mw.x, fy: mw.y, fz: mw.z,
+                tx: targetPt.x, ty: targetPt.y, tz: targetPt.z,
+                targetPeer: aimHit?.kind === "peer" ? aimHit.peer.id : null,
+                dmg: aimHit?.kind === "peer" ? Math.round(stats.dmg * (1 + (gun.distanceScale > 0 ? Math.min(2.5, (aimHit.dist || 0) * gun.distanceScale) : 0))) : 0
+              });
+            }
 
             if (gun.category === "bazooka") {
               applyExplosionSplash(targetPt, stats.dmg, gun.splashRadius);
@@ -1655,6 +1664,18 @@
           document.getElementById("hp-fill").style.width = `${(match.hp / match.maxHp) * 100}%`;
           document.getElementById("hud-weapon").textContent = `무기: ${getGunDisplayName(gun, lv)} (${gun.category.toUpperCase()}) · 자동사격 ON`;
           document.getElementById("hud-ammo").textContent = match.reloading ? "탄약: 재장전 중..." : `탄약: ${match.ammo} / ${stats.mag}`;
+          if (roomState.active && match.mode === "ffa" && now - match.lastNetSync >= 60) {
+            match.lastNetSync = now;
+            emitNetEvent({
+              type: "PLAYER_STATE",
+              name: profile.name,
+              x: playerPos.x,
+              y: playerPos.y - 3.6,
+              z: playerPos.z,
+              yaw: camera.rotation.y,
+              hp: match.hp
+            });
+          }
           document.getElementById("hud-score").textContent = `코인: ${coinText()} | 처치: ${profile.kills} | ${extraStatus}`;
         }
         renderer.render(scene, camera);
@@ -1666,6 +1687,3 @@
   </script>
 </body>
 </html>
-```[cite: 3]
-
-전체 복사해서 `index.html`에 바로 덮어쓰시면 됩니다[cite: 3].
