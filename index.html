@@ -136,7 +136,7 @@
     </div>
     <div id="lobby-center">
       <div class="big-box ai">
-        <div><h2>AI와 매칭</h2><p style="color:#b8c8e6;font-size:14px;line-height:1.55;">랜덤 맵 룰렛 후 솔로 개인전.<br>AI들끼리도 서로 상대팀으로 교전.</p></div>
+        <div><h2>AI와 매칭</h2><p style="color:#b8c8e6;font-size:14px;line-height:1.55;">랜덤 맵 룰렛 후 9명 AI 개인전 (HP 5000).<br>AI들도 사다리 타고 지붕 추격 &amp; 교전.</p></div>
         <button id="btn-box-ai" class="gold" style="padding:15px;font-size:16px;">매칭 시작</button>
       </div>
       <div class="big-box host">
@@ -337,7 +337,7 @@
 
     function boot() {
       const THREE = window.THREE;
-      const ARENA_HALF = 96, MAX_HP = 1000, BASE_DMG = 65, MATCH_SPEED = 11.5, ENHANCE_COST = 500;
+      const ARENA_HALF = 96, MAX_HP = 1000, BOT_MAX_HP = 5000, BASE_DMG = 65, MATCH_SPEED = 11.5, ENHANCE_COST = 500;
 
       const MAPS = [
         { id:0, name:"NEON", sky:0x090d1f, fog:0x090d1f, ground:0x1b2438, accent:0x00f5d4, hill:0.35, slopeX:0.0, slopeZ:0.0, layout:"ring", prop:"neon", tex:"grid" },
@@ -663,7 +663,7 @@
       };
       document.getElementById("btn-room-leave").onclick = () => { roomState.active = false; clearRemotePeers(); roomModal.classList.remove("active"); };
       document.getElementById("btn-room-start").onclick = () => { if (!roomState.isHost) return; const mapId = Math.floor(Math.random() * MAPS.length); emitNetEvent({ type: "ROOM_START", mapId }); roomModal.classList.remove("active"); startMatch(0, mapId, true); };
-      document.getElementById("btn-box-ai").onclick = () => { ensureAudio(); roomState.active = false; clearRemotePeers(); startMatch(5, null, false); };
+      document.getElementById("btn-box-ai").onclick = () => { ensureAudio(); roomState.active = false; clearRemotePeers(); startMatch(9, null, false); };
 
       document.getElementById("btn-open-shop").onclick = () => { renderShop(); shopModal.classList.add("active"); };
       document.getElementById("btn-close-shop").onclick = () => { shopModal.classList.remove("active"); refreshLobbyBoxes(); };
@@ -847,10 +847,11 @@
         const box = { minX: cx - w/2 - 0.4, maxX: cx + w/2 + 0.4, minZ: cz - d/2 - 0.4, maxZ: cz + d/2 + 0.4, minY: -30, maxY: topY };
         colliders.push(box); wallOccluders.push(box);
         roofs.push({ minX: cx - w/2 - 0.5, maxX: cx + w/2 + 0.5, minZ: cz - d/2 - 0.5, maxZ: cz + d/2 + 0.5, topY: topY + 0.1 });
-        const lz = cz + d/2 + 0.9, ladGrp = new THREE.Group();
-        for (const rx of [-0.95, 0.95]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, h, 8), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 })); r.position.set(cx + rx, by + h / 2, lz); ladGrp.add(r); }
-        for (let ry = 0.8; ry < h; ry += 1.0) { const step = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.9, 8), new THREE.MeshStandardMaterial({ color: m.accent, emissive: m.accent, emissiveIntensity: 0.2 })); step.rotation.z = Math.PI / 2; step.position.set(cx, by + ry, lz); ladGrp.add(step); }
-        world.add(ladGrp); ladders.push({ x: cx, z: lz, bottomY: by, topY, deck: { minX: cx - w/2, maxX: cx + w/2, minZ: cz - d/2, maxZ: cz + d/2, topY } });
+        const lz = cz + d/2 + 1.1, ladGrp = new THREE.Group();
+        for (const rx of [-0.95, 0.95]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, h + 0.6, 8), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 })); r.position.set(cx + rx, by + h / 2, lz); ladGrp.add(r); }
+        for (let ry = 0.6; ry < h + 0.3; ry += 0.95) { const step = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.9, 8), new THREE.MeshStandardMaterial({ color: m.accent, emissive: m.accent, emissiveIntensity: 0.25 })); step.rotation.z = Math.PI / 2; step.position.set(cx, by + ry, lz); ladGrp.add(step); }
+        world.add(ladGrp);
+        ladders.push({ x: cx, z: lz, bottomY: by, topY, deck: { minX: cx - w/2, maxX: cx + w/2, minZ: cz - d/2, maxZ: cz + d/2, topY } });
       }
       function getLayoutCoords(layout, m) {
         const list = [];
@@ -907,6 +908,16 @@
           if (!isInsideWall(x, z, 3.2)) return [x, z];
         }
         return [0, -27];
+      }
+
+      function pickOpenArenaSpot(minDistFromPlayer = 0) {
+        for (let tries = 0; tries < 300; tries++) {
+          const x = (Math.random() * 2 - 1) * (ARENA_HALF - 16);
+          const z = (Math.random() * 2 - 1) * (ARENA_HALF - 16);
+          if (minDistFromPlayer > 0 && Math.hypot(x - playerPos.x, z - playerPos.z) < minDistFromPlayer) continue;
+          if (!isInsideWall(x, z, 3.6)) return [x, z];
+        }
+        return [0, 46];
       }
 
       function buildVoidBossArena() {
@@ -1019,7 +1030,7 @@
       }
 
       const match = {
-        active:false, exitingLose:false, mode:"ffa", bossRound:1, maxHp:MAX_HP, startedAt:0, botCount:5, isRoomMatch:false, hp:MAX_HP, vy:0,
+        active:false, exitingLose:false, mode:"ffa", bossRound:1, maxHp:MAX_HP, startedAt:0, botCount:9, isRoomMatch:false, hp:MAX_HP, vy:0,
         grounded:true, coyoteTimer:0.14, jumpBuffer:0, onLadder:false,
         ammo:30, reloading:false, lastFire:0, lastAtk:-9999, lastDmg:-9999, lastRegen:0, lastNetSync:0, firing:false
       };
@@ -1030,10 +1041,19 @@
         while (bots.length) scene.remove(bots.pop().rig.root);
         const palette = [[0xdc2626,0x1e293b],[0xea580c,0x27272a],[0x7c3aed,0x18181b],[0x0284c7,0x1e293b],[0x16a34a,0x1f2937],[0xca8a04,0x292524]];
         for (let i = 0; i < count; i++) {
-          const ang = (i / count) * Math.PI * 2, x = Math.cos(ang) * 44, z = Math.sin(ang) * 44, y = getTerrainHeight(x, z);
+          const [sx, sz] = pickOpenArenaSpot(22);
+          const y = getTerrainHeight(sx, sz);
           const [teamCol, suitCol] = palette[i % palette.length];
-          const rig = createHumanoidRig(teamCol, suitCol, i); rig.root.position.set(x, y, z); scene.add(rig.root);
-          bots.push({ id: i, x, y, z, hp: MAX_HP, ammo: 30, maxAmmo: 30, reloading: false, reloadUntil: 0, lastShot: 0, stride: i * 1.4, rig, strafeSign: i % 2 === 0 ? 1 : -1, forwardBias: 0, nextMoveAt: 0 });
+          const rig = createHumanoidRig(teamCol, suitCol, i);
+          rig.hpBar.update(BOT_MAX_HP, BOT_MAX_HP);
+          rig.root.position.set(sx, y, sz); scene.add(rig.root);
+          bots.push({
+            id: i, x: sx, y, z: sz, hp: BOT_MAX_HP, maxHp: BOT_MAX_HP,
+            ammo: 30, maxAmmo: 30, reloading: false, reloadUntil: 0,
+            lastShot: 0, stride: i * 1.4, rig, strafeSign: i % 2 === 0 ? 1 : -1,
+            forwardBias: 0, nextMoveAt: 0,
+            onLadder: false, targetLadder: null, ladderCooldown: 0
+          });
         }
       }
 
@@ -1050,10 +1070,11 @@
             clearInterval(iv);
             const idx = (typeof forcedMapId === "number" && MAPS[forcedMapId]) ? forcedMapId : Math.floor(Math.random() * MAPS.length);
             const chosen = MAPS[idx]; buildMap(chosen);
-            banner.textContent = `${isRoomMatch ? "친구 방 매칭 (AI 없음)" : "솔로 개인전"} 맵: ${chosen.name}`; setTimeout(() => { banner.style.display = "none"; }, 1300);
+            banner.textContent = `${isRoomMatch ? "친구 방 매칭 (AI 없음)" : "솔로 개인전 (AI 9명 · HP 5000)"} 맵: ${chosen.name}`; setTimeout(() => { banner.style.display = "none"; }, 1300);
             const gun = GUNS[profile.equippedGun], lv = getGunLevel(gun.id), stats = getGunStats(gun, lv);
-            const spawnOffset = isRoomMatch && !roomState.isHost ? 22 : 0;
-            playerPos.set(spawnOffset, getTerrainHeight(spawnOffset, 46, chosen) + 3.6, 46); camera.position.copy(playerPos); camera.rotation.set(0, 0, 0);
+            const [px, pz] = pickOpenArenaSpot(0);
+            playerPos.set(px, getTerrainHeight(px, pz, chosen) + 3.6, pz);
+            camera.position.copy(playerPos); camera.rotation.set(0, 0, 0);
             match.hp = MAX_HP; match.vy = 0; match.grounded = true; match.coyoteTimer = 0.14; match.jumpBuffer = 0; match.onLadder = false;
             match.ammo = stats.mag; match.reloading = false; match.startedAt = performance.now(); match.active = true;
             spawnBots(effectiveBots);
@@ -1079,8 +1100,26 @@
 
       function getFloor(x, z, feetY) {
         let f = getTerrainHeight(x, z);
-        for (const rf of roofs) if (x >= rf.minX && x <= rf.maxX && z >= rf.minZ && z <= rf.maxZ && feetY >= rf.topY - 2.4) f = Math.max(f, rf.topY);
+        for (const rf of roofs) if (x >= rf.minX && x <= rf.maxX && z >= rf.minZ && z <= rf.maxZ && feetY >= rf.topY - 2.6) f = Math.max(f, rf.topY);
         return f;
+      }
+      function getRoofAt(x, z, feetY) {
+        for (const rf of roofs) {
+          if (x >= rf.minX - 1.2 && x <= rf.maxX + 1.2 && z >= rf.minZ - 1.2 && z <= rf.maxZ + 1.2 && feetY >= rf.topY - 2.5) {
+            return rf;
+          }
+        }
+        return null;
+      }
+      function findNearestLadder(x, z, targetY) {
+        let best = null, bestScore = Infinity;
+        for (const lad of ladders) {
+          if (targetY <= lad.topY + 1.5 && targetY >= lad.bottomY - 2.0) {
+            const d = Math.hypot(lad.x - x, lad.z - z);
+            if (d < bestScore) { bestScore = d; best = lad; }
+          }
+        }
+        return best;
       }
       function doReload() {
         if (match.reloading) return; const g = GUNS[profile.equippedGun], stats = getGunStats(g, getGunLevel(g.id));
@@ -1199,11 +1238,38 @@
           const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
 
           slideMove(playerPos, mx * MATCH_SPEED * dt, mz * MATCH_SPEED * dt, 1.1);
-          if (match.grounded) match.coyoteTimer = 0.14; else match.coyoteTimer = Math.max(0, match.coyoteTimer - dt);
-          if (match.jumpBuffer > 0) { match.jumpBuffer = Math.max(0, match.jumpBuffer - dt); if (match.coyoteTimer > 0) { match.vy = 15.5; match.grounded = false; match.coyoteTimer = 0; match.jumpBuffer = 0; } }
-          match.vy -= 28 * dt; playerPos.y += match.vy * dt;
+
+          match.onLadder = false;
+          for (const lad of ladders) {
+            const distLad = Math.hypot(playerPos.x - lad.x, playerPos.z - lad.z);
+            const feetY = playerPos.y - 3.6;
+            if (distLad < 2.6 && feetY >= lad.bottomY - 1.5 && feetY <= lad.topY + 1.4) {
+              match.onLadder = true;
+              if (fwd > 0.1 || keys.Space) {
+                match.vy = 11.5;
+                if (feetY >= lad.topY - 0.6) {
+                  playerPos.y = lad.topY + 3.8;
+                  playerPos.z = lad.z - 2.2;
+                  match.vy = 0;
+                  match.grounded = true;
+                }
+              } else if (fwd < -0.1) {
+                match.vy = -8.5;
+              } else {
+                match.vy = 0;
+              }
+              break;
+            }
+          }
+
+          if (!match.onLadder) {
+            if (match.grounded) match.coyoteTimer = 0.14; else match.coyoteTimer = Math.max(0, match.coyoteTimer - dt);
+            if (match.jumpBuffer > 0) { match.jumpBuffer = Math.max(0, match.jumpBuffer - dt); if (match.coyoteTimer > 0) { match.vy = 15.5; match.grounded = false; match.coyoteTimer = 0; match.jumpBuffer = 0; } }
+            match.vy -= 28 * dt;
+          }
+          playerPos.y += match.vy * dt;
           const fy = getFloor(playerPos.x, playerPos.z, playerPos.y - 3.6) + 3.6;
-          if (playerPos.y <= fy && match.vy <= 0) { playerPos.y = fy; match.vy = 0; match.grounded = true; } else match.grounded = false;
+          if (playerPos.y <= fy && match.vy <= 0) { playerPos.y = fy; match.vy = 0; match.grounded = true; } else if (!match.onLadder) match.grounded = false;
 
           const gun = GUNS[profile.equippedGun], lv = getGunLevel(gun.id), stats = getGunStats(gun, lv), skin = SKINS[profile.equippedSkin] || SKINS[0];
           camera.position.copy(playerPos); camera.updateMatrixWorld();
@@ -1239,7 +1305,7 @@
                 if (nttEntities.every(x => x.hp <= 0) && !escapeDoorPos) spawnEscapeDoor();
               }
             } else if (aimHit?.kind === "bot") {
-              const target = aimHit.bot; target.hp = Math.max(0, target.hp - stats.dmg); target.rig.hpBar.update(target.hp);
+              const target = aimHit.bot; target.hp = Math.max(0, target.hp - stats.dmg); target.rig.hpBar.update(target.hp, target.maxHp);
               showHitPopup(stats.dmg); playHitSFX();
               if (target.hp <= 0) { scene.remove(target.rig.root); const idx = bots.indexOf(target); if (idx >= 0) bots.splice(idx, 1); profile.kills++; if (!profile.infiniteCoins) profile.coins += 50; }
             }
@@ -1303,29 +1369,91 @@
           }
 
           let playerFrameDmg = 0; const botFrameDmg = new Map();
+          const playerFeetY = playerPos.y - 3.6;
+          const playerRoof = getRoofAt(playerPos.x, playerPos.z, playerFeetY);
+
           for (let i = 0; i < bots.length; i++) {
             const b = bots[i];
             if (b.reloading && now >= b.reloadUntil) { b.reloading = false; b.ammo = b.maxAmmo; }
             if (now >= b.nextMoveAt) { b.strafeSign = Math.random() < 0.5 ? -1 : 1; b.forwardBias = Math.random() * 1.4 - 0.5; b.nextMoveAt = now + 550 + Math.random() * 750; }
-            let nearest = { x: playerPos.x, y: playerPos.y - 3.6, z: playerPos.z, isPlayer: true, botRef: null }, bestDist = Math.hypot(playerPos.x - b.x, playerPos.z - b.z);
-            for (let j = 0; j < bots.length; j++) { if (i === j) continue; const d = Math.hypot(bots[j].x - b.x, bots[j].z - b.z); if (d < bestDist) { bestDist = d; nearest = { x: bots[j].x, y: bots[j].y, z: bots[j].z, isPlayer: false, botRef: bots[j] }; } }
-            const dx = nearest.x - b.x, dz = nearest.z - b.z, dist = bestDist || 1, dirX = dx / dist, dirZ = dz / dist, perpX = -dirZ * b.strafeSign, perpZ = dirX * b.strafeSign;
-            const radial = dist > 26 ? 0.85 : (dist < 12 ? -0.65 : b.forwardBias);
-            let moveX = dirX * radial + perpX * 0.95, moveZ = dirZ * radial + perpZ * 0.95;
-            const mlBot = Math.hypot(moveX, moveZ) || 1; moveX /= mlBot; moveZ /= mlBot;
-            const p = { x: b.x, y: b.y + 3.6, z: b.z }; slideMove(p, moveX * MATCH_SPEED * 0.76 * dt, moveZ * MATCH_SPEED * 0.76 * dt, 1.2);
-            b.x = p.x; b.z = p.z; b.y = getFloor(b.x, b.z, b.y);
-            b.rig.root.position.set(b.x, b.y, b.z); b.rig.root.lookAt(nearest.x, b.y, nearest.z);
-            b.stride += dt * 10; const swing = Math.sin(b.stride) * 0.6; b.rig.leftLeg.rotation.x = swing; b.rig.rightLeg.rotation.x = -swing; b.rig.hpBar.sprite.lookAt(camera.position);
+            if (b.ladderCooldown > 0) b.ladderCooldown = Math.max(0, b.ladderCooldown - dt);
+
+            let nearest = { x: playerPos.x, y: playerFeetY, z: playerPos.z, isPlayer: true, botRef: null };
+            let bestDist = Math.hypot(playerPos.x - b.x, playerPos.z - b.z);
+            for (let j = 0; j < bots.length; j++) {
+              if (i === j) continue;
+              const d = Math.hypot(bots[j].x - b.x, bots[j].z - b.z);
+              if (d < bestDist) { bestDist = d; nearest = { x: bots[j].x, y: bots[j].y, z: bots[j].z, isPlayer: false, botRef: bots[j] }; }
+            }
+
+            const targetIsHigherOnRoof = nearest.isPlayer && playerRoof && (playerRoof.topY - b.y > 3.2) && b.ladderCooldown <= 0;
+            let moveX = 0, moveZ = 0, climbingThisFrame = false;
+
+            if (targetIsHigherOnRoof) {
+              const lad = b.targetLadder || findNearestLadder(b.x, b.z, playerRoof.topY);
+              b.targetLadder = lad;
+              if (lad) {
+                const distToLad = Math.hypot(lad.x - b.x, lad.z - b.z);
+                if (distToLad < 3.6 && b.y <= lad.topY + 1.2) {
+                  climbingThisFrame = true;
+                  b.onLadder = true;
+                  b.x += (lad.x - b.x) * Math.min(1, dt * 8);
+                  b.z += (lad.z - b.z) * Math.min(1, dt * 8);
+                  b.y += 10.5 * dt;
+                  if (b.y >= lad.topY - 0.4) {
+                    b.y = lad.topY + 0.15;
+                    b.z = lad.deck ? (lad.deck.minZ + lad.deck.maxZ) * 0.5 : lad.z - 3.0;
+                    b.onLadder = false;
+                    b.targetLadder = null;
+                    b.ladderCooldown = 2.5;
+                  }
+                } else {
+                  const lx = lad.x - b.x, lz = lad.z - b.z, ll = Math.hypot(lx, lz) || 1;
+                  moveX = lx / ll; moveZ = lz / ll;
+                }
+              }
+            } else {
+              b.targetLadder = null;
+              b.onLadder = false;
+            }
+
+            if (!climbingThisFrame) {
+              const dx = nearest.x - b.x, dz = nearest.z - b.z, dist = bestDist || 1;
+              const dirX = dx / dist, dirZ = dz / dist, perpX = -dirZ * b.strafeSign, perpZ = dirX * b.strafeSign;
+              const radial = dist > 26 ? 0.85 : (dist < 12 ? -0.65 : b.forwardBias);
+              if (moveX === 0 && moveZ === 0) {
+                moveX = dirX * radial + perpX * 0.95;
+                moveZ = dirZ * radial + perpZ * 0.95;
+              }
+              const mlBot = Math.hypot(moveX, moveZ) || 1; moveX /= mlBot; moveZ /= mlBot;
+              const p = { x: b.x, y: b.y + 3.6, z: b.z };
+              slideMove(p, moveX * MATCH_SPEED * 0.78 * dt, moveZ * MATCH_SPEED * 0.78 * dt, 1.2);
+              b.x = p.x; b.z = p.z;
+              const floorY = getFloor(b.x, b.z, b.y);
+              if (b.y > floorY + 0.1) b.y = Math.max(floorY, b.y - 24 * dt);
+              else b.y = floorY;
+            }
+
+            b.rig.root.position.set(b.x, b.y, b.z);
+            b.rig.root.lookAt(nearest.x, b.y, nearest.z);
+            b.stride += dt * (climbingThisFrame ? 16 : 10);
+            const swing = Math.sin(b.stride) * 0.65;
+            b.rig.leftLeg.rotation.x = swing; b.rig.rightLeg.rotation.x = -swing;
+            b.rig.leftArm.rotation.x = climbingThisFrame ? -2.4 + swing * 0.5 : 0;
+            b.rig.rightArm.rotation.x = climbingThisFrame ? -2.4 - swing * 0.5 : -Math.PI / 2.2;
+            b.rig.hpBar.sprite.lookAt(camera.position);
+
             const eye = new THREE.Vector3(b.x, b.y + 3.6, b.z), tgt = new THREE.Vector3(nearest.x, nearest.y + 3.0, nearest.z);
-            if (!b.reloading && b.ammo > 0 && dist < 105 && now - b.lastShot > 900 && hasLineOfSight(eye, tgt)) {
-              b.lastShot = now; b.ammo--; spawnBulletBeam(eye, tgt, nearest.isPlayer ? 0xff3355 : 0xffd166, 0.08);
-              if (nearest.isPlayer) playerFrameDmg += 22; else if (nearest.botRef) botFrameDmg.set(nearest.botRef.id, (botFrameDmg.get(nearest.botRef.id) || 0) + 22);
+            if (!b.reloading && b.ammo > 0 && bestDist < 105 && now - b.lastShot > 900 && hasLineOfSight(eye, tgt)) {
+              b.lastShot = now; b.ammo--;
+              spawnBulletBeam(eye, tgt, nearest.isPlayer ? 0xff3355 : 0xffd166, 0.08);
+              if (nearest.isPlayer) playerFrameDmg += 22;
+              else if (nearest.botRef) botFrameDmg.set(nearest.botRef.id, (botFrameDmg.get(nearest.botRef.id) || 0) + 22);
               if (b.ammo <= 0) { b.reloading = true; b.reloadUntil = now + 1300; }
             }
           }
           if (playerFrameDmg > 0) { match.hp = Math.max(0, match.hp - playerFrameDmg); match.lastDmg = now; flashEl.style.opacity = "0.9"; setTimeout(() => { flashEl.style.opacity = "0"; }, 120); }
-          for (let i = bots.length - 1; i >= 0; i--) { const b = bots[i], dmg = botFrameDmg.get(b.id) || 0; if (dmg > 0) { b.hp -= dmg; b.rig.hpBar.update(b.hp); if (b.hp <= 0) { scene.remove(b.rig.root); bots.splice(i, 1); } } }
+          for (let i = bots.length - 1; i >= 0; i--) { const b = bots[i], dmg = botFrameDmg.get(b.id) || 0; if (dmg > 0) { b.hp -= dmg; b.rig.hpBar.update(b.hp, b.maxHp); if (b.hp <= 0) { scene.remove(b.rig.root); bots.splice(i, 1); } } }
 
           if (match.mode === "ffa" && !match.isRoomMatch && bots.length === 0) { if (!profile.infiniteCoins) profile.coins += Math.pow(2, profile.wave) * 150; profile.wave += 1; finishMode("개인전 1위!", `맵: <b>${curMap.name}</b><br>결과: 최후 생존`); }
           if (now - match.startedAt > 1800 && match.hp <= 0) finishMode("LOSE", `모드: <b>${curMap.name}</b><br>결과: 전투 불능`);
