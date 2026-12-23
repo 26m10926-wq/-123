@@ -96,6 +96,15 @@
       font-size:clamp(56px,12vw,120px); font-weight:950; letter-spacing:14px;
       color:#ff2a55; text-shadow:0 0 36px rgba(255,42,85,0.85);
     }
+    #win-banner {
+      position:fixed; inset:0; z-index:350; display:none; align-items:center; justify-content:center;
+      background:rgba(4,12,24,0.72); backdrop-filter:blur(4px); pointer-events:none;
+    }
+    #win-banner.active { display:flex; }
+    #win-banner span {
+      font-size:clamp(56px,12vw,120px); font-weight:950; letter-spacing:14px;
+      color:#29b6f6; text-shadow:0 0 36px rgba(41,182,246,0.9);
+    }
 
     #joy-zone { position:fixed; left:22px; bottom:22px; width:132px; height:132px; border-radius:50%; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.22); pointer-events:auto; }
     #joy-knob { position:absolute; left:41px; top:41px; width:50px; height:50px; border-radius:50%; background:rgba(0,245,212,0.82); }
@@ -106,6 +115,7 @@
 </head>
 <body>
   <div id="lose-banner"><span>LOSE</span></div>
+  <div id="win-banner"><span>WIN</span></div>
 
   <div id="entry-gate" class="overlay active">
     <div class="card col" style="max-width:440px;text-align:center;">
@@ -609,7 +619,7 @@
       const entryGate = document.getElementById("entry-gate"), lobbyEl = document.getElementById("lobby");
       const shopModal = document.getElementById("shop-modal"), forgeModal = document.getElementById("forge-modal"), eventModal = document.getElementById("event-modal"), roomModal = document.getElementById("room-modal"), resultModal = document.getElementById("result-modal"), hudEl = document.getElementById("hud");
       const settingsModal = document.getElementById("settings-modal"), soundModal = document.getElementById("sound-modal"), codeModal = document.getElementById("code-modal");
-      const loseBanner = document.getElementById("lose-banner");
+      const loseBanner = document.getElementById("lose-banner"), winBanner = document.getElementById("win-banner");
       const entryMsg = document.getElementById("entry-msg");
 
       const peerId = "p_" + Math.random().toString(36).slice(2, 8);
@@ -645,7 +655,7 @@
       }
       function enterLobby() {
         entryGate.classList.remove("active"); shopModal.classList.remove("active"); forgeModal.classList.remove("active"); eventModal.classList.remove("active"); roomModal.classList.remove("active"); resultModal.classList.remove("active");
-        settingsModal.classList.remove("active"); soundModal.classList.remove("active"); codeModal.classList.remove("active"); hudEl.classList.remove("active"); loseBanner.classList.remove("active");
+        settingsModal.classList.remove("active"); soundModal.classList.remove("active"); codeModal.classList.remove("active"); hudEl.classList.remove("active"); loseBanner.classList.remove("active"); winBanner.classList.remove("active");
         clearEventEntities();
         match.active = false; match.exitingLose = false; lobbyEl.classList.add("active"); refreshLobbyBoxes(); ensureAudio(); startBGM();
       }
@@ -770,21 +780,72 @@
         document.getElementById("btn-room-start").disabled = !roomState.isHost;
       }
       function ensureRemotePeerRig(id, name) {
-        if (remotePeers.has(id)) return remotePeers.get(id);
-        const rig = createHumanoidRig(0x00f5d4, 0x0f172a, -1); rig.root.position.set(0, getTerrainHeight(0, 0), 0); scene.add(rig.root);
-        const entry = { id, name: name || "친구", rig, x: 0, y: 0, z: 0, hp: MAX_HP }; remotePeers.set(id, entry); return entry;
+        let entry = remotePeers.get(id);
+        if (!entry) {
+          const rig = createHumanoidRig(0x00f5d4, 0x0f172a, -1);
+          rig.root.position.set(0, getTerrainHeight(0, 0), 0);
+          rig.root.visible = true;
+          scene.add(rig.root);
+          entry = { id, name: name || "친구", rig, x: 0, y: 0, z: 0, hp: MAX_HP, lastSeen: performance.now() };
+          remotePeers.set(id, entry);
+        } else if (name && entry.name !== name) {
+          entry.name = name;
+        }
+        return entry;
       }
       function clearRemotePeers() { for (const [, p] of remotePeers) scene.remove(p.rig.root); remotePeers.clear(); }
 
       function handleNetMessage(msg) {
         if (!msg || msg.sender === peerId) return;
-        if (roomState.active && msg.room && msg.room !== roomState.code) return;
-        if (msg.type === "ROOM_CREATED" && roomState.active) { roomState.members = msg.members || roomState.members; roomState.players = Math.max(roomState.players, roomState.members.length); updateRoomUI(); }
-        if (msg.type === "ROOM_JOIN" && roomState.active) { if (!roomState.members.includes(msg.name)) roomState.members.push(msg.name); roomState.players = roomState.members.length; updateRoomUI(); if (roomState.isHost) emitNetEvent({ type: "ROOM_SYNC", members: roomState.members }); }
-        if (msg.type === "ROOM_SYNC" && roomState.active) { roomState.members = msg.members || roomState.members; roomState.players = roomState.members.length; updateRoomUI(); }
-        if (msg.type === "ROOM_START" && roomState.active) { roomModal.classList.remove("active"); startMatch(0, msg.mapId, true); }
-        if (msg.type === "PLAYER_STATE" && (match.active || roomState.active)) { const rp = ensureRemotePeerRig(msg.sender, msg.name); rp.x = msg.x; rp.y = msg.y; rp.z = msg.z; rp.hp = msg.hp; rp.rig.root.position.set(rp.x, rp.y, rp.z); rp.rig.root.rotation.y = msg.yaw || 0; rp.rig.hpBar.update(rp.hp); }
-        if (msg.type === "PLAYER_SHOT" && match.active) { spawnBulletBeam(new THREE.Vector3(msg.fx, msg.fy, msg.fz), new THREE.Vector3(msg.tx, msg.ty, msg.tz), 0x00f5d4, 0.11); if (msg.targetPeer === peerId && typeof msg.dmg === "number") { match.hp = Math.max(0, match.hp - msg.dmg); match.lastDmg = performance.now(); flashEl.style.opacity = "0.9"; setTimeout(() => { flashEl.style.opacity = "0"; }, 120); } }
+        if (roomState.active && roomState.code && msg.room && msg.room !== roomState.code) return;
+        if (msg.type === "ROOM_CREATED" && roomState.active) {
+          roomState.members = msg.members || roomState.members;
+          roomState.players = Math.max(roomState.players, roomState.members.length);
+          updateRoomUI();
+          if (roomState.isHost) emitNetEvent({ type: "ROOM_SYNC", members: roomState.members });
+        }
+        if (msg.type === "ROOM_JOIN" && roomState.active) {
+          if (msg.name && !roomState.members.includes(msg.name)) roomState.members.push(msg.name);
+          roomState.players = roomState.members.length;
+          updateRoomUI();
+          if (roomState.isHost) emitNetEvent({ type: "ROOM_SYNC", members: roomState.members });
+        }
+        if (msg.type === "ROOM_SYNC" && roomState.active) {
+          roomState.members = msg.members || roomState.members;
+          roomState.players = roomState.members.length;
+          updateRoomUI();
+        }
+        if (msg.type === "ROOM_START" && roomState.active) {
+          roomModal.classList.remove("active");
+          startMatch(0, msg.mapId, true);
+        }
+        if (msg.type === "PLAYER_STATE" && (match.active || roomState.active)) {
+          const rp = ensureRemotePeerRig(msg.sender, msg.name);
+          rp.x = Number(msg.x) || 0;
+          rp.y = Number(msg.y) || 0;
+          rp.z = Number(msg.z) || 0;
+          rp.hp = typeof msg.hp === "number" ? msg.hp : MAX_HP;
+          rp.lastSeen = performance.now();
+          rp.rig.root.visible = true;
+          rp.rig.root.position.set(rp.x, rp.y, rp.z);
+          rp.rig.root.rotation.y = Number(msg.yaw) || 0;
+          rp.rig.hpBar.update(rp.hp, MAX_HP);
+          rp.rig.hpBar.sprite.lookAt(camera.position);
+          if (roomState.active && msg.name && !roomState.members.includes(msg.name)) {
+            roomState.members.push(msg.name);
+            roomState.players = roomState.members.length;
+            updateRoomUI();
+          }
+        }
+        if (msg.type === "PLAYER_SHOT" && match.active) {
+          spawnBulletBeam(new THREE.Vector3(msg.fx, msg.fy, msg.fz), new THREE.Vector3(msg.tx, msg.ty, msg.tz), 0x00f5d4, 0.11);
+          if (msg.targetPeer === peerId && typeof msg.dmg === "number") {
+            match.hp = Math.max(0, match.hp - msg.dmg);
+            match.lastDmg = performance.now();
+            flashEl.style.opacity = "0.9";
+            setTimeout(() => { flashEl.style.opacity = "0"; }, 120);
+          }
+        }
       }
       if (roomChannel) roomChannel.onmessage = e => handleNetMessage(e.data);
       addEventListener("storage", e => { if (e.key === "ns_room_ping_v6" && e.newValue) { try { handleNetMessage(JSON.parse(e.newValue)); } catch {} } });
@@ -806,7 +867,7 @@
         emitNetEvent({ type: "ROOM_JOIN", name: profile.name }); updateRoomUI(); roomModal.classList.add("active");
       };
       document.getElementById("btn-room-leave").onclick = () => { roomState.active = false; clearRemotePeers(); roomModal.classList.remove("active"); };
-      document.getElementById("btn-room-start").onclick = () => { if (!roomState.isHost) return; const mapId = Math.floor(Math.random() * MAPS.length); emitNetEvent({ type: "ROOM_START", mapId }); roomModal.classList.remove("active"); startMatch(0, mapId, true); };
+      document.getElementById("btn-room-start").onclick = () => { if (!roomState.isHost) return; const mapId = Math.floor(Math.random() * MAPS.length); roomState.active = true; emitNetEvent({ type: "ROOM_START", mapId }); roomModal.classList.remove("active"); startMatch(0, mapId, true); };
       document.getElementById("btn-box-ai").onclick = () => { ensureAudio(); roomState.active = false; clearRemotePeers(); startMatch(9, null, false); };
 
       let currentGunCategory = "ak";
@@ -1119,7 +1180,7 @@
 
       function startBossMode(roundNum = 1) {
         ensureAudio(); roomState.active = false; clearRemotePeers(); clearEventEntities(); applyWeaponAppearance();
-        lobbyEl.classList.remove("active"); shopModal.classList.remove("active"); forgeModal.classList.remove("active"); eventModal.classList.remove("active"); resultModal.classList.remove("active"); loseBanner.classList.remove("active"); hudEl.classList.add("active");
+        lobbyEl.classList.remove("active"); shopModal.classList.remove("active"); forgeModal.classList.remove("active"); eventModal.classList.remove("active"); resultModal.classList.remove("active"); loseBanner.classList.remove("active"); winBanner.classList.remove("active"); hudEl.classList.add("active");
         buildVoidBossArena();
         match.mode = "boss"; match.bossRound = roundNum; match.maxHp = MAX_HP; match.hp = MAX_HP; match.exitingLose = false;
         match.lastAtk = -9999; match.lastDmg = -9999; match.lastRegen = 0;
@@ -1167,7 +1228,7 @@
 
       function startEscapeMode() {
         ensureAudio(); roomState.active = false; clearRemotePeers(); clearEventEntities(); applyWeaponAppearance();
-        lobbyEl.classList.remove("active"); shopModal.classList.remove("active"); forgeModal.classList.remove("active"); eventModal.classList.remove("active"); resultModal.classList.remove("active"); loseBanner.classList.remove("active"); hudEl.classList.add("active");
+        lobbyEl.classList.remove("active"); shopModal.classList.remove("active"); forgeModal.classList.remove("active"); eventModal.classList.remove("active"); resultModal.classList.remove("active"); loseBanner.classList.remove("active"); winBanner.classList.remove("active"); hudEl.classList.add("active");
         buildBackroomsMaze();
         match.mode = "escape"; match.maxHp = 5; match.hp = 5; match.exitingLose = false;
         match.lastAtk = -9999; match.lastDmg = -9999; match.lastRegen = 0;
@@ -1217,7 +1278,7 @@
         const effectiveBots = isRoomMatch ? 0 : botCount;
         match.mode = "ffa"; match.maxHp = MAX_HP; match.botCount = effectiveBots; match.isRoomMatch = isRoomMatch; match.exitingLose = false; applyWeaponAppearance();
         match.lastAtk = -9999; match.lastDmg = -9999; match.lastRegen = 0;
-        lobbyEl.classList.remove("active"); shopModal.classList.remove("active"); forgeModal.classList.remove("active"); eventModal.classList.remove("active"); roomModal.classList.remove("active"); resultModal.classList.remove("active"); loseBanner.classList.remove("active"); hudEl.classList.add("active");
+        lobbyEl.classList.remove("active"); shopModal.classList.remove("active"); forgeModal.classList.remove("active"); eventModal.classList.remove("active"); roomModal.classList.remove("active"); resultModal.classList.remove("active"); loseBanner.classList.remove("active"); winBanner.classList.remove("active"); hudEl.classList.add("active");
         const banner = document.getElementById("roulette-banner"); banner.style.display = "block";
         let ticks = 0;
         const iv = setInterval(() => {
@@ -1572,7 +1633,7 @@
             }
             if (escapeDoorPos && Math.hypot(playerPos.x - escapeDoorPos.x, playerPos.z - escapeDoorPos.z) < 5.0) {
               if (!profile.infiniteCoins) profile.coins += 1000;
-              finishMode("방탈출 성공!", "NTT 3마리를 처치하고 탈출했습니다!<br>보상: <b>+1000 코인</b>");
+              winBanner.classList.add("active"); setTimeout(() => { winBanner.classList.remove("active"); }, 1800); finishMode("WIN — 방탈출 성공!", "NTT 3마리를 처치하고 탈출했습니다!<br>보상: <b>+1000 코인</b>");
             }
           }
 
@@ -1636,8 +1697,9 @@
               if (!b.reloading && b.ammo > 0 && bestDist < 105 && now - b.lastShot > 900 && hasLineOfSight(eye, tgt)) {
                 b.lastShot = now; b.ammo--;
                 spawnBulletBeam(eye, tgt, nearest.isPlayer ? 0xff3355 : 0xffd166, 0.08);
-                if (nearest.isPlayer) playerFrameDmg += 22;
-                else if (nearest.botRef) botFrameDmg.set(nearest.botRef.id, (botFrameDmg.get(nearest.botRef.id) || 0) + 22);
+                const botDmg = 22 * 1.3;
+                if (nearest.isPlayer) playerFrameDmg += botDmg;
+                else if (nearest.botRef) botFrameDmg.set(nearest.botRef.id, (botFrameDmg.get(nearest.botRef.id) || 0) + botDmg);
                 if (b.ammo <= 0) { b.reloading = true; b.reloadUntil = now + 1300; }
               }
             }
@@ -1653,7 +1715,7 @@
             } else document.getElementById("hud-regen").textContent = "";
           } else document.getElementById("hud-regen").textContent = "";
 
-          if (match.mode === "ffa" && !match.isRoomMatch && bots.length === 0) { if (!profile.infiniteCoins) profile.coins += Math.pow(2, profile.wave) * 150; profile.wave += 1; finishMode("개인전 1위!", `맵: <b>${curMap.name}</b><br>결과: 최후 생존`); }
+          if (match.mode === "ffa" && !match.isRoomMatch && bots.length === 0) { if (!profile.infiniteCoins) profile.coins += Math.pow(2, profile.wave) * 150; profile.wave += 1; winBanner.classList.add("active"); setTimeout(() => { winBanner.classList.remove("active"); }, 1800); finishMode("WIN — 개인전 1위!", `맵: <b>${curMap.name}</b><br>결과: 최후 생존`); }
           if (now - match.startedAt > 1800 && match.hp <= 0) finishMode("LOSE", `모드: <b>${curMap.name}</b><br>결과: 전투 불능`);
 
           const aliveNtt = nttEntities.filter(n => n.hp > 0).length;
@@ -1664,7 +1726,7 @@
           document.getElementById("hp-fill").style.width = `${(match.hp / match.maxHp) * 100}%`;
           document.getElementById("hud-weapon").textContent = `무기: ${getGunDisplayName(gun, lv)} (${gun.category.toUpperCase()}) · 자동사격 ON`;
           document.getElementById("hud-ammo").textContent = match.reloading ? "탄약: 재장전 중..." : `탄약: ${match.ammo} / ${stats.mag}`;
-          if (roomState.active && match.mode === "ffa" && now - match.lastNetSync >= 60) {
+          if ((roomState.active || match.isRoomMatch) && match.mode === "ffa" && now - match.lastNetSync >= 50) {
             match.lastNetSync = now;
             emitNetEvent({
               type: "PLAYER_STATE",
