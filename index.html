@@ -890,9 +890,11 @@
       let bossState = null;
       const nttEntities = [];
       let escapeDoorMesh = null, escapeDoorPos = null;
+      const bots = [];
 
       function clearEventEntities() {
         while (eventGroup.children.length) eventGroup.remove(eventGroup.children[0]);
+        while (bots.length) scene.remove(bots.pop().rig.root);
         bossState = null; nttEntities.length = 0; escapeDoorMesh = null; escapeDoorPos = null;
       }
 
@@ -958,6 +960,7 @@
         lobbyEl.classList.remove("active"); shopModal.classList.remove("active"); forgeModal.classList.remove("active"); eventModal.classList.remove("active"); resultModal.classList.remove("active"); loseBanner.classList.remove("active"); hudEl.classList.add("active");
         buildVoidBossArena();
         match.mode = "boss"; match.bossRound = roundNum; match.maxHp = MAX_HP; match.hp = MAX_HP; match.exitingLose = false;
+        match.lastAtk = -9999; match.lastDmg = -9999; match.lastRegen = 0;
         const gun = GUNS[profile.equippedGun], stats = getGunStats(gun, getGunLevel(gun.id));
         match.ammo = stats.mag; match.reloading = false; match.startedAt = performance.now(); match.active = true;
         playerPos.set(0, 3.6, 48); camera.position.copy(playerPos); camera.rotation.set(0, 0, 0);
@@ -1005,6 +1008,7 @@
         lobbyEl.classList.remove("active"); shopModal.classList.remove("active"); forgeModal.classList.remove("active"); eventModal.classList.remove("active"); resultModal.classList.remove("active"); loseBanner.classList.remove("active"); hudEl.classList.add("active");
         buildBackroomsMaze();
         match.mode = "escape"; match.maxHp = 5; match.hp = 5; match.exitingLose = false;
+        match.lastAtk = -9999; match.lastDmg = -9999; match.lastRegen = 0;
         const gun = GUNS[profile.equippedGun], stats = getGunStats(gun, getGunLevel(gun.id));
         match.ammo = stats.mag; match.reloading = false; match.startedAt = performance.now(); match.active = true;
         playerPos.set(0, 3.6, 54); camera.position.copy(playerPos); camera.rotation.set(0, 0, 0);
@@ -1035,7 +1039,6 @@
         ammo:30, reloading:false, lastFire:0, lastAtk:-9999, lastDmg:-9999, lastRegen:0, lastNetSync:0, firing:false
       };
       const playerPos = new THREE.Vector3(0, 4, 46);
-      const bots = [];
 
       function spawnBots(count) {
         while (bots.length) scene.remove(bots.pop().rig.root);
@@ -1061,6 +1064,7 @@
         ensureAudio(); clearEventEntities();
         const effectiveBots = isRoomMatch ? 0 : botCount;
         match.mode = "ffa"; match.maxHp = MAX_HP; match.botCount = effectiveBots; match.isRoomMatch = isRoomMatch; match.exitingLose = false; applyWeaponAppearance();
+        match.lastAtk = -9999; match.lastDmg = -9999; match.lastRegen = 0;
         lobbyEl.classList.remove("active"); shopModal.classList.remove("active"); forgeModal.classList.remove("active"); eventModal.classList.remove("active"); roomModal.classList.remove("active"); resultModal.classList.remove("active"); loseBanner.classList.remove("active"); hudEl.classList.add("active");
         const banner = document.getElementById("roulette-banner"); banner.style.display = "block";
         let ticks = 0;
@@ -1183,25 +1187,29 @@
         const wallDist = firstWallDistance(origin, dir, maxDist);
         let best = null, bestDist = wallDist;
         const toObj = new THREE.Vector3(), proj = new THREE.Vector3(), closest = new THREE.Vector3();
-        if (bossState && bossState.hp > 0) {
+        if (match.mode === "boss" && bossState && bossState.hp > 0) {
           const center = new THREE.Vector3(bossState.x, 12, bossState.z); toObj.subVectors(center, origin); const t = toObj.dot(dir);
           if (t > 0 && t <= wallDist) { proj.copy(dir).multiplyScalar(t); closest.copy(origin).add(proj); if (closest.distanceTo(center) <= 11.5 && t < bestDist) { bestDist = t; best = { kind: "boss", point: center }; } }
         }
-        for (const ntt of nttEntities) {
-          if (ntt.hp <= 0) continue;
-          const center = new THREE.Vector3(ntt.x, 2.8, ntt.z); toObj.subVectors(center, origin); const t = toObj.dot(dir);
-          if (t <= 0 || t > wallDist) continue; proj.copy(dir).multiplyScalar(t); closest.copy(origin).add(proj);
-          if (closest.distanceTo(center) <= 3.1 && t < bestDist) { bestDist = t; best = { kind: "ntt", ntt, point: center }; }
+        if (match.mode === "escape") {
+          for (const ntt of nttEntities) {
+            if (ntt.hp <= 0) continue;
+            const center = new THREE.Vector3(ntt.x, 2.8, ntt.z); toObj.subVectors(center, origin); const t = toObj.dot(dir);
+            if (t <= 0 || t > wallDist) continue; proj.copy(dir).multiplyScalar(t); closest.copy(origin).add(proj);
+            if (closest.distanceTo(center) <= 3.1 && t < bestDist) { bestDist = t; best = { kind: "ntt", ntt, point: center }; }
+          }
         }
-        for (const b of bots) {
-          const center = new THREE.Vector3(b.x, b.y + 2.8, b.z); toObj.subVectors(center, origin); const t = toObj.dot(dir);
-          if (t <= 0 || t > wallDist) continue; proj.copy(dir).multiplyScalar(t); closest.copy(origin).add(proj);
-          if (closest.distanceTo(center) <= 2.9 && t < bestDist) { bestDist = t; best = { kind: "bot", bot: b, point: center }; }
-        }
-        for (const [, rp] of remotePeers) {
-          const center = new THREE.Vector3(rp.x, rp.y + 2.8, rp.z); toObj.subVectors(center, origin); const t = toObj.dot(dir);
-          if (t <= 0 || t > wallDist) continue; proj.copy(dir).multiplyScalar(t); closest.copy(origin).add(proj);
-          if (closest.distanceTo(center) <= 2.9 && t < bestDist) { bestDist = t; best = { kind: "peer", peer: rp, point: center }; }
+        if (match.mode === "ffa") {
+          for (const b of bots) {
+            const center = new THREE.Vector3(b.x, b.y + 2.8, b.z); toObj.subVectors(center, origin); const t = toObj.dot(dir);
+            if (t <= 0 || t > wallDist) continue; proj.copy(dir).multiplyScalar(t); closest.copy(origin).add(proj);
+            if (closest.distanceTo(center) <= 2.9 && t < bestDist) { bestDist = t; best = { kind: "bot", bot: b, point: center }; }
+          }
+          for (const [, rp] of remotePeers) {
+            const center = new THREE.Vector3(rp.x, rp.y + 2.8, rp.z); toObj.subVectors(center, origin); const t = toObj.dot(dir);
+            if (t <= 0 || t > wallDist) continue; proj.copy(dir).multiplyScalar(t); closest.copy(origin).add(proj);
+            if (closest.distanceTo(center) <= 2.9 && t < bestDist) { bestDist = t; best = { kind: "peer", peer: rp, point: center }; }
+          }
         }
         return best;
       }
@@ -1368,92 +1376,109 @@
             }
           }
 
-          let playerFrameDmg = 0; const botFrameDmg = new Map();
-          const playerFeetY = playerPos.y - 3.6;
-          const playerRoof = getRoofAt(playerPos.x, playerPos.z, playerFeetY);
+          if (match.mode === "ffa") {
+            let playerFrameDmg = 0; const botFrameDmg = new Map();
+            const playerFeetY = playerPos.y - 3.6;
+            const playerRoof = getRoofAt(playerPos.x, playerPos.z, playerFeetY);
 
-          for (let i = 0; i < bots.length; i++) {
-            const b = bots[i];
-            if (b.reloading && now >= b.reloadUntil) { b.reloading = false; b.ammo = b.maxAmmo; }
-            if (now >= b.nextMoveAt) { b.strafeSign = Math.random() < 0.5 ? -1 : 1; b.forwardBias = Math.random() * 1.4 - 0.5; b.nextMoveAt = now + 550 + Math.random() * 750; }
-            if (b.ladderCooldown > 0) b.ladderCooldown = Math.max(0, b.ladderCooldown - dt);
+            for (let i = 0; i < bots.length; i++) {
+              const b = bots[i];
+              if (b.reloading && now >= b.reloadUntil) { b.reloading = false; b.ammo = b.maxAmmo; }
+              if (now >= b.nextMoveAt) { b.strafeSign = Math.random() < 0.5 ? -1 : 1; b.forwardBias = Math.random() * 1.4 - 0.5; b.nextMoveAt = now + 550 + Math.random() * 750; }
+              if (b.ladderCooldown > 0) b.ladderCooldown = Math.max(0, b.ladderCooldown - dt);
 
-            let nearest = { x: playerPos.x, y: playerFeetY, z: playerPos.z, isPlayer: true, botRef: null };
-            let bestDist = Math.hypot(playerPos.x - b.x, playerPos.z - b.z);
-            for (let j = 0; j < bots.length; j++) {
-              if (i === j) continue;
-              const d = Math.hypot(bots[j].x - b.x, bots[j].z - b.z);
-              if (d < bestDist) { bestDist = d; nearest = { x: bots[j].x, y: bots[j].y, z: bots[j].z, isPlayer: false, botRef: bots[j] }; }
-            }
+              let nearest = { x: playerPos.x, y: playerFeetY, z: playerPos.z, isPlayer: true, botRef: null };
+              let bestDist = Math.hypot(playerPos.x - b.x, playerPos.z - b.z);
+              for (let j = 0; j < bots.length; j++) {
+                if (i === j) continue;
+                const d = Math.hypot(bots[j].x - b.x, bots[j].z - b.z);
+                if (d < bestDist) { bestDist = d; nearest = { x: bots[j].x, y: bots[j].y, z: bots[j].z, isPlayer: false, botRef: bots[j] }; }
+              }
 
-            const targetIsHigherOnRoof = nearest.isPlayer && playerRoof && (playerRoof.topY - b.y > 3.2) && b.ladderCooldown <= 0;
-            let moveX = 0, moveZ = 0, climbingThisFrame = false;
+              const targetIsHigherOnRoof = nearest.isPlayer && playerRoof && (playerRoof.topY - b.y > 3.2) && b.ladderCooldown <= 0;
+              let moveX = 0, moveZ = 0, climbingThisFrame = false;
 
-            if (targetIsHigherOnRoof) {
-              const lad = b.targetLadder || findNearestLadder(b.x, b.z, playerRoof.topY);
-              b.targetLadder = lad;
-              if (lad) {
-                const distToLad = Math.hypot(lad.x - b.x, lad.z - b.z);
-                if (distToLad < 3.6 && b.y <= lad.topY + 1.2) {
-                  climbingThisFrame = true;
-                  b.onLadder = true;
-                  b.x += (lad.x - b.x) * Math.min(1, dt * 8);
-                  b.z += (lad.z - b.z) * Math.min(1, dt * 8);
-                  b.y += 10.5 * dt;
-                  if (b.y >= lad.topY - 0.4) {
-                    b.y = lad.topY + 0.15;
-                    b.z = lad.deck ? (lad.deck.minZ + lad.deck.maxZ) * 0.5 : lad.z - 3.0;
-                    b.onLadder = false;
-                    b.targetLadder = null;
-                    b.ladderCooldown = 2.5;
+              if (targetIsHigherOnRoof) {
+                const lad = b.targetLadder || findNearestLadder(b.x, b.z, playerRoof.topY);
+                b.targetLadder = lad;
+                if (lad) {
+                  const distToLad = Math.hypot(lad.x - b.x, lad.z - b.z);
+                  if (distToLad < 3.6 && b.y <= lad.topY + 1.2) {
+                    climbingThisFrame = true;
+                    b.onLadder = true;
+                    b.x += (lad.x - b.x) * Math.min(1, dt * 8);
+                    b.z += (lad.z - b.z) * Math.min(1, dt * 8);
+                    b.y += 10.5 * dt;
+                    if (b.y >= lad.topY - 0.4) {
+                      b.y = lad.topY + 0.15;
+                      b.z = lad.deck ? (lad.deck.minZ + lad.deck.maxZ) * 0.5 : lad.z - 3.0;
+                      b.onLadder = false;
+                      b.targetLadder = null;
+                      b.ladderCooldown = 2.5;
+                    }
+                  } else {
+                    const lx = lad.x - b.x, lz = lad.z - b.z, ll = Math.hypot(lx, lz) || 1;
+                    moveX = lx / ll; moveZ = lz / ll;
                   }
-                } else {
-                  const lx = lad.x - b.x, lz = lad.z - b.z, ll = Math.hypot(lx, lz) || 1;
-                  moveX = lx / ll; moveZ = lz / ll;
                 }
+              } else {
+                b.targetLadder = null;
+                b.onLadder = false;
               }
-            } else {
-              b.targetLadder = null;
-              b.onLadder = false;
-            }
 
-            if (!climbingThisFrame) {
-              const dx = nearest.x - b.x, dz = nearest.z - b.z, dist = bestDist || 1;
-              const dirX = dx / dist, dirZ = dz / dist, perpX = -dirZ * b.strafeSign, perpZ = dirX * b.strafeSign;
-              const radial = dist > 26 ? 0.85 : (dist < 12 ? -0.65 : b.forwardBias);
-              if (moveX === 0 && moveZ === 0) {
-                moveX = dirX * radial + perpX * 0.95;
-                moveZ = dirZ * radial + perpZ * 0.95;
+              if (!climbingThisFrame) {
+                const dx = nearest.x - b.x, dz = nearest.z - b.z, dist = bestDist || 1;
+                const dirX = dx / dist, dirZ = dz / dist, perpX = -dirZ * b.strafeSign, perpZ = dirX * b.strafeSign;
+                const radial = dist > 26 ? 0.85 : (dist < 12 ? -0.65 : b.forwardBias);
+                if (moveX === 0 && moveZ === 0) {
+                  moveX = dirX * radial + perpX * 0.95;
+                  moveZ = dirZ * radial + perpZ * 0.95;
+                }
+                const mlBot = Math.hypot(moveX, moveZ) || 1; moveX /= mlBot; moveZ /= mlBot;
+                const p = { x: b.x, y: b.y + 3.6, z: b.z };
+                slideMove(p, moveX * MATCH_SPEED * 0.78 * dt, moveZ * MATCH_SPEED * 0.78 * dt, 1.2);
+                b.x = p.x; b.z = p.z;
+                const floorY = getFloor(b.x, b.z, b.y);
+                if (b.y > floorY + 0.1) b.y = Math.max(floorY, b.y - 24 * dt);
+                else b.y = floorY;
               }
-              const mlBot = Math.hypot(moveX, moveZ) || 1; moveX /= mlBot; moveZ /= mlBot;
-              const p = { x: b.x, y: b.y + 3.6, z: b.z };
-              slideMove(p, moveX * MATCH_SPEED * 0.78 * dt, moveZ * MATCH_SPEED * 0.78 * dt, 1.2);
-              b.x = p.x; b.z = p.z;
-              const floorY = getFloor(b.x, b.z, b.y);
-              if (b.y > floorY + 0.1) b.y = Math.max(floorY, b.y - 24 * dt);
-              else b.y = floorY;
-            }
 
-            b.rig.root.position.set(b.x, b.y, b.z);
-            b.rig.root.lookAt(nearest.x, b.y, nearest.z);
-            b.stride += dt * (climbingThisFrame ? 16 : 10);
-            const swing = Math.sin(b.stride) * 0.65;
-            b.rig.leftLeg.rotation.x = swing; b.rig.rightLeg.rotation.x = -swing;
-            b.rig.leftArm.rotation.x = climbingThisFrame ? -2.4 + swing * 0.5 : 0;
-            b.rig.rightArm.rotation.x = climbingThisFrame ? -2.4 - swing * 0.5 : -Math.PI / 2.2;
-            b.rig.hpBar.sprite.lookAt(camera.position);
+              b.rig.root.position.set(b.x, b.y, b.z);
+              b.rig.root.lookAt(nearest.x, b.y, nearest.z);
+              b.stride += dt * (climbingThisFrame ? 16 : 10);
+              const swing = Math.sin(b.stride) * 0.65;
+              b.rig.leftLeg.rotation.x = swing; b.rig.rightLeg.rotation.x = -swing;
+              b.rig.leftArm.rotation.x = climbingThisFrame ? -2.4 + swing * 0.5 : 0;
+              b.rig.rightArm.rotation.x = climbingThisFrame ? -2.4 - swing * 0.5 : -Math.PI / 2.2;
+              b.rig.hpBar.sprite.lookAt(camera.position);
 
-            const eye = new THREE.Vector3(b.x, b.y + 3.6, b.z), tgt = new THREE.Vector3(nearest.x, nearest.y + 3.0, nearest.z);
-            if (!b.reloading && b.ammo > 0 && bestDist < 105 && now - b.lastShot > 900 && hasLineOfSight(eye, tgt)) {
-              b.lastShot = now; b.ammo--;
-              spawnBulletBeam(eye, tgt, nearest.isPlayer ? 0xff3355 : 0xffd166, 0.08);
-              if (nearest.isPlayer) playerFrameDmg += 22;
-              else if (nearest.botRef) botFrameDmg.set(nearest.botRef.id, (botFrameDmg.get(nearest.botRef.id) || 0) + 22);
-              if (b.ammo <= 0) { b.reloading = true; b.reloadUntil = now + 1300; }
+              const eye = new THREE.Vector3(b.x, b.y + 3.6, b.z), tgt = new THREE.Vector3(nearest.x, nearest.y + 3.0, nearest.z);
+              if (!b.reloading && b.ammo > 0 && bestDist < 105 && now - b.lastShot > 900 && hasLineOfSight(eye, tgt)) {
+                b.lastShot = now; b.ammo--;
+                spawnBulletBeam(eye, tgt, nearest.isPlayer ? 0xff3355 : 0xffd166, 0.08);
+                if (nearest.isPlayer) playerFrameDmg += 22;
+                else if (nearest.botRef) botFrameDmg.set(nearest.botRef.id, (botFrameDmg.get(nearest.botRef.id) || 0) + 22);
+                if (b.ammo <= 0) { b.reloading = true; b.reloadUntil = now + 1300; }
+              }
             }
+            if (playerFrameDmg > 0) { match.hp = Math.max(0, match.hp - playerFrameDmg); match.lastDmg = now; flashEl.style.opacity = "0.9"; setTimeout(() => { flashEl.style.opacity = "0"; }, 120); }
+            for (let i = bots.length - 1; i >= 0; i--) { const b = bots[i], dmg = botFrameDmg.get(b.id) || 0; if (dmg > 0) { b.hp -= dmg; b.rig.hpBar.update(b.hp, b.maxHp); if (b.hp <= 0) { scene.remove(b.rig.root); bots.splice(i, 1); } } }
           }
-          if (playerFrameDmg > 0) { match.hp = Math.max(0, match.hp - playerFrameDmg); match.lastDmg = now; flashEl.style.opacity = "0.9"; setTimeout(() => { flashEl.style.opacity = "0"; }, 120); }
-          for (let i = bots.length - 1; i >= 0; i--) { const b = bots[i], dmg = botFrameDmg.get(b.id) || 0; if (dmg > 0) { b.hp -= dmg; b.rig.hpBar.update(b.hp, b.maxHp); if (b.hp <= 0) { scene.remove(b.rig.root); bots.splice(i, 1); } } }
+
+          if (match.mode !== "escape" && match.hp > 0 && match.hp < match.maxHp) {
+            const calmElapsed = now - Math.max(match.lastDmg, match.lastAtk);
+            if (calmElapsed >= 3500) {
+              if (now - match.lastRegen >= 500) {
+                match.lastRegen = now;
+                match.hp = Math.min(match.maxHp, match.hp + 45);
+              }
+              document.getElementById("hud-regen").textContent = "회복 중";
+            } else {
+              document.getElementById("hud-regen").textContent = "";
+            }
+          } else {
+            document.getElementById("hud-regen").textContent = "";
+          }
 
           if (match.mode === "ffa" && !match.isRoomMatch && bots.length === 0) { if (!profile.infiniteCoins) profile.coins += Math.pow(2, profile.wave) * 150; profile.wave += 1; finishMode("개인전 1위!", `맵: <b>${curMap.name}</b><br>결과: 최후 생존`); }
           if (now - match.startedAt > 1800 && match.hp <= 0) finishMode("LOSE", `모드: <b>${curMap.name}</b><br>결과: 전투 불능`);
