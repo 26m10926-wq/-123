@@ -101,7 +101,7 @@
     #joy-knob { position:absolute; left:41px; top:41px; width:50px; height:50px; border-radius:50%; background:rgba(0,245,212,0.82); }
     #look-zone { position:fixed; right:0; top:0; width:72%; height:82%; pointer-events:auto; }
     #touch-btns { position:fixed; right:20px; bottom:24px; display:flex; gap:10px; z-index:120; pointer-events:auto; }
-    .hud-btn { padding:14px 18px; border-radius:14px; font-size:14px; }
+    .hud-btn { padding:14px 18px; border-radius:14px; font-size:14px; touch-action:manipulation; }
   </style>
 </head>
 <body>
@@ -1281,7 +1281,14 @@
         clearTimeout(match.reloadTimer);
         match.reloadTimer = setTimeout(() => { match.ammo = stats.mag; match.reloading = false; }, stats.reloadMs);
       }
-      document.getElementById("btn-hud-jump").onclick = () => { ensureAudio(); if (match.active) match.jumpBuffer = 0.16; };
+      const jumpBtn = document.getElementById("btn-hud-jump");
+      function triggerJump(e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        ensureAudio();
+        if (match.active) match.jumpBuffer = 0.25;
+      }
+      jumpBtn.addEventListener("pointerdown", triggerJump, { passive: false });
+      jumpBtn.addEventListener("touchstart", triggerJump, { passive: false });
       document.getElementById("btn-hud-reload").onclick = () => { ensureAudio(); doReload(); };
       const fireBtn = document.getElementById("btn-hud-fire");
       fireBtn.addEventListener("pointerdown", e => { e.stopPropagation(); ensureAudio(); match.firing = true; });
@@ -1457,7 +1464,7 @@
           }
           playerPos.y += match.vy * dt;
           const fy = getFloor(playerPos.x, playerPos.z, playerPos.y - 3.6) + 3.6;
-          if (playerPos.y <= fy && match.vy <= 0) { playerPos.y = fy; match.vy = 0; match.grounded = true; } else if (!match.onLadder) match.grounded = false;
+          if (playerPos.y <= fy + 0.18 && match.vy <= 0) { playerPos.y = fy; match.vy = 0; match.grounded = true; } else if (!match.onLadder && playerPos.y - fy > 0.45) match.grounded = false;
 
           const gun = getGunById(profile.equippedGun), lv = getGunLevel(gun.id), stats = getGunStats(gun, lv), skin = SKINS[profile.equippedSkin] || SKINS[0];
           camera.position.copy(playerPos); camera.updateMatrixWorld();
@@ -1659,3 +1666,6 @@
   </script>
 </body>
 </html>
+```[cite: 3]
+
+전체 복사해서 `index.html`에 바로 덮어쓰시면 됩니다[cite: 3].
