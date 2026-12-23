@@ -148,7 +148,7 @@
         <button id="btn-box-join" class="cyan" style="padding:15px;font-size:16px;">방 들어가기</button>
       </div>
       <div class="big-box event">
-        <div><h2>이벤트</h2><p style="color:#ffd6df;font-size:14px;line-height:1.55;">특별 모드 목록 열기<br>· 보스전 (공허의 땅 · 바주카포 · 라운드 보상)<br>· 방탈출 (백룸 미로 · NTT 3마리 · HP 5)</p></div>
+        <div><h2>이벤트</h2><p style="color:#ffd6df;font-size:14px;line-height:1.55;">특별 모드 목록 열기<br>· 보스전 (공허의 땅 · 바주카포 3발 · 라운드 보상)<br>· 방탈출 (백룸 미로 · NTT 3마리 · HP 5)</p></div>
         <button id="btn-box-event" style="padding:15px;font-size:16px;">이벤트 입장</button>
       </div>
     </div>
@@ -169,7 +169,7 @@
             <p style="font-size:13px;color:#cbd5e1;line-height:1.55;margin:0;">
               · 넓은 공허의 땅에서 거대 보스와 전투<br>
               · HP: 10000 + n×1000 (1R 11000, 2R 12000…)<br>
-              · 바주카포 5초 주기 (3초 전 빨간 경고 원)<br>
+              · 바주카포 5초 주기 (내 위치 1 + 랜덤 2, 3초 전 경고 원)<br>
               · 피격 데미지 400 · 보상 1000, 1100, 1200…
             </p>
           </div>
@@ -181,7 +181,7 @@
             <h3 style="margin:6px 0;">방탈출</h3>
             <p style="font-size:13px;color:#cbd5e1;line-height:1.55;margin:0;">
               · 백룸 스타일 넓은 방 미로 탈출<br>
-              · 내 HP 5 고정 · NTT 3마리 (공격력 1, 나보다 느림)<br>
+              · 내 HP 5 고정 · NTT 3마리 (HP 3500, 공격력 1, 나보다 느림)<br>
               · NTT 3마리 처치 시 랜덤 위치에 탈출문 생성<br>
               · 탈출 성공 시 1000 코인 지급
             </p>
@@ -453,8 +453,8 @@
           ownedSkins: [0], equippedSkin: 0, relayUrl: ""
         };
       }
-      function loadAcc() { try { return JSON.parse(localStorage.getItem("ns_acc_v18") || "{}"); } catch { return {}; } }
-      function saveAcc(a) { try { localStorage.setItem("ns_acc_v18", JSON.stringify(a)); } catch {} }
+      function loadAcc() { try { return JSON.parse(localStorage.getItem("ns_acc_v19") || "{}"); } catch { return {}; } }
+      function saveAcc(a) { try { localStorage.setItem("ns_acc_v19", JSON.stringify(a)); } catch {} }
 
       let userKey = null, profile = defaultProfile("게스트");
       function coinText() { return profile.infiniteCoins ? "∞" : profile.coins.toLocaleString(); }
@@ -469,7 +469,7 @@
       const entryMsg = document.getElementById("entry-msg");
 
       const peerId = "p_" + Math.random().toString(36).slice(2, 8);
-      const roomChannel = ("BroadcastChannel" in window) ? new BroadcastChannel("neon_strike_rooms_v5") : null;
+      const roomChannel = ("BroadcastChannel" in window) ? new BroadcastChannel("neon_strike_rooms_v6") : null;
       const roomState = { active:false, isHost:false, code:"", players:1, members:[] };
       let relaySocket = null, relayConnected = false;
 
@@ -563,13 +563,11 @@
         else st.textContent = "—";
       };
 
-      // Event modal
       document.getElementById("btn-box-event").onclick = () => { ensureAudio(); eventModal.classList.add("active"); };
       document.getElementById("btn-close-event").onclick = () => eventModal.classList.remove("active");
       document.getElementById("btn-start-boss").onclick = () => { eventModal.classList.remove("active"); startBossMode(1); };
       document.getElementById("btn-start-escape").onclick = () => { eventModal.classList.remove("active"); startEscapeMode(); };
 
-      // Forge booth
       const forgeGunSel = document.getElementById("forge-gun-select"), forgeHammerSel = document.getElementById("forge-hammer-select");
       const forgeStage = document.getElementById("forge-stage"), forgeInfo = document.getElementById("forge-info"), forgeResult = document.getElementById("forge-result");
       let forging = false;
@@ -611,14 +609,13 @@
         }, 1220);
       };
 
-      // Room & Multiplayer (NO AI in room matches)
       const remotePeers = new Map();
-      function readRoomRegistry() { try { return JSON.parse(localStorage.getItem("ns_rooms_v5") || "{}"); } catch { return {}; } }
-      function writeRoomRegistry(reg) { try { localStorage.setItem("ns_rooms_v5", JSON.stringify(reg)); } catch {} }
+      function readRoomRegistry() { try { return JSON.parse(localStorage.getItem("ns_rooms_v6") || "{}"); } catch { return {}; } }
+      function writeRoomRegistry(reg) { try { localStorage.setItem("ns_rooms_v6", JSON.stringify(reg)); } catch {} }
       function emitNetEvent(payload) {
         const msg = Object.assign({ sender: peerId, room: roomState.code, ts: Date.now() }, payload);
         if (roomChannel) roomChannel.postMessage(msg);
-        try { localStorage.setItem("ns_room_ping_v5", JSON.stringify(msg)); } catch {}
+        try { localStorage.setItem("ns_room_ping_v6", JSON.stringify(msg)); } catch {}
         if (relaySocket && relaySocket.readyState === WebSocket.OPEN) { try { relaySocket.send(JSON.stringify(msg)); } catch {} }
       }
       function updateRoomUI() {
@@ -646,7 +643,7 @@
         if (msg.type === "PLAYER_SHOT" && match.active) { spawnBulletBeam(new THREE.Vector3(msg.fx, msg.fy, msg.fz), new THREE.Vector3(msg.tx, msg.ty, msg.tz), 0x00f5d4, 0.11); if (msg.targetPeer === peerId && typeof msg.dmg === "number") { match.hp = Math.max(0, match.hp - msg.dmg); match.lastDmg = performance.now(); flashEl.style.opacity = "0.9"; setTimeout(() => { flashEl.style.opacity = "0"; }, 120); } }
       }
       if (roomChannel) roomChannel.onmessage = e => handleNetMessage(e.data);
-      addEventListener("storage", e => { if (e.key === "ns_room_ping_v5" && e.newValue) { try { handleNetMessage(JSON.parse(e.newValue)); } catch {} } });
+      addEventListener("storage", e => { if (e.key === "ns_room_ping_v6" && e.newValue) { try { handleNetMessage(JSON.parse(e.newValue)); } catch {} } });
 
       document.getElementById("btn-box-host").onclick = () => {
         ensureAudio(); const len = 4 + Math.floor(Math.random() * 5); let code = ""; for (let i = 0; i < len; i++) code += Math.floor(Math.random() * 10);
@@ -668,7 +665,6 @@
       document.getElementById("btn-room-start").onclick = () => { if (!roomState.isHost) return; const mapId = Math.floor(Math.random() * MAPS.length); emitNetEvent({ type: "ROOM_START", mapId }); roomModal.classList.remove("active"); startMatch(0, mapId, true); };
       document.getElementById("btn-box-ai").onclick = () => { ensureAudio(); roomState.active = false; clearRemotePeers(); startMatch(5, null, false); };
 
-      // Shop
       document.getElementById("btn-open-shop").onclick = () => { renderShop(); shopModal.classList.add("active"); };
       document.getElementById("btn-close-shop").onclick = () => { shopModal.classList.remove("active"); refreshLobbyBoxes(); };
       document.querySelectorAll(".tab").forEach(t => {
@@ -716,7 +712,6 @@
         MAPS.forEach(m => { const d = document.createElement("div"); d.className = "item"; d.innerHTML = `<b>${m.id + 1}. ${m.name}</b><span style="font-size:12px;color:#9fb2d8;">구조 ${m.layout} · 소품 ${m.prop} · 굴곡 ${m.hill.toFixed(1)}</span>`; mBox.appendChild(d); });
       }
 
-      // Three.js scene
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
       renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(innerWidth, innerHeight);
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -891,15 +886,27 @@
         }
       }
 
-      // Boss & Escape event state
       let bossState = null;
       const nttEntities = [];
       let escapeDoorMesh = null, escapeDoorPos = null;
-      const warningZones = [];
 
       function clearEventEntities() {
         while (eventGroup.children.length) eventGroup.remove(eventGroup.children[0]);
-        bossState = null; nttEntities.length = 0; escapeDoorMesh = null; escapeDoorPos = null; warningZones.length = 0;
+        bossState = null; nttEntities.length = 0; escapeDoorMesh = null; escapeDoorPos = null;
+      }
+
+      function isInsideWall(x, z, pad = 2.6) {
+        return colliders.some(c => x > c.minX - pad && x < c.maxX + pad && z > c.minZ - pad && z < c.maxZ + pad);
+      }
+
+      function pickOpenMazeSpot(minDistFromPlayer = 26) {
+        for (let tries = 0; tries < 250; tries++) {
+          const x = (Math.random() * 2 - 1) * 58;
+          const z = (Math.random() * 2 - 1) * 58;
+          if (Math.hypot(x - playerPos.x, z - playerPos.z) < minDistFromPlayer) continue;
+          if (!isInsideWall(x, z, 3.2)) return [x, z];
+        }
+        return [0, -27];
       }
 
       function buildVoidBossArena() {
@@ -918,19 +925,21 @@
 
       function spawnBoss(roundNum) {
         if (bossState?.group) eventGroup.remove(bossState.group);
+        if (bossState?.warnZones) {
+          for (const wz of bossState.warnZones) { eventGroup.remove(wz.ring); eventGroup.remove(wz.fill); }
+        }
         const maxHp = 10000 + roundNum * 1000;
         const g = new THREE.Group();
         const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2b0818, emissive: 0x881337, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.6 });
         const core = new THREE.Mesh(new THREE.BoxGeometry(11, 15, 9), bodyMat); core.position.y = 9.5; core.castShadow = true;
         const head = new THREE.Mesh(new THREE.DodecahedronGeometry(4.5, 0), new THREE.MeshStandardMaterial({ color: 0xff2a55, emissive: 0xff3355, emissiveIntensity: 0.65 })); head.position.y = 19.5;
-        // Bazooka (no rifle)
         const bazooka = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.65, 14, 12), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.2 }));
         bazooka.rotation.x = Math.PI / 2; bazooka.position.set(7.5, 12, 5.5);
         const hitMesh = new THREE.Mesh(new THREE.BoxGeometry(18, 24, 16), new THREE.MeshBasicMaterial({ visible: false })); hitMesh.position.y = 12; hitMesh.userData.isBoss = true;
         const hpBar = createHpSprite(`BOSS R${roundNum}`); hpBar.sprite.scale.set(16, 3.6, 1); hpBar.sprite.position.set(0, 27, 0); hpBar.update(maxHp, maxHp);
         g.add(core, head, bazooka, hitMesh, hpBar.sprite);
         g.position.set(0, 0, -45); eventGroup.add(g);
-        bossState = { group: g, hitMesh, hpBar, x: 0, z: -45, hp: maxHp, maxHp, round: roundNum, cycleStart: performance.now(), warningCreated: false, warnTarget: new THREE.Vector3(), warnMesh: null, warnFill: null };
+        bossState = { group: g, hitMesh, hpBar, x: 0, z: -45, hp: maxHp, maxHp, round: roundNum, cycleStart: performance.now(), warningCreated: false, warnZones: [] };
       }
 
       function startBossMode(roundNum = 1) {
@@ -955,7 +964,7 @@
         const cell = 18, half = 3;
         for (let gx = -half; gx <= half; gx++) {
           for (let gz = -half; gz <= half; gz++) {
-            if (gx === 0 && gz === half) continue; // spawn corridor
+            if (gx === 0 && gz === half) continue;
             if ((Math.abs(gx) + Math.abs(gz)) % 2 === 0 || (gx * 3 + gz * 5) % 4 === 0) {
               const cx = gx * cell, cz = gz * cell, w = 11, d = 11, h = 9.5;
               const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat); mesh.position.set(cx, h / 2, cz); mesh.castShadow = true; mesh.receiveShadow = true; world.add(mesh);
@@ -968,15 +977,14 @@
 
       function spawnEscapeDoor() {
         if (escapeDoorMesh) eventGroup.remove(escapeDoorMesh);
-        const angles = [0, 1.3, 2.5, 3.8, 5.1], a = angles[Math.floor(Math.random() * angles.length)];
-        const ex = Math.cos(a) * 44, ez = Math.sin(a) * 44;
+        const [ex, ez] = pickOpenMazeSpot(18);
         escapeDoorPos = new THREE.Vector3(ex, 0, ez);
         const doorGrp = new THREE.Group();
         const frame = new THREE.Mesh(new THREE.BoxGeometry(5.5, 7.5, 1.2), new THREE.MeshStandardMaterial({ color: 0x00f5d4, emissive: 0x00bbf9, emissiveIntensity: 0.8 }));
         frame.position.set(0, 3.75, 0);
         const glow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 6.4), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
         glow.position.set(0, 3.75, 0.65);
-        doorGrp.add(frame, glow); doorGrp.position.set(ex, 0, ez); eventGroup.add(doorGrp);
+        doorGrp.add(frame, glow); doorGrp.position.set(ex, 0, ez); eventGroup.add(doorGrp); escapeDoorMesh = doorGrp;
         const banner = document.getElementById("roulette-banner"); banner.textContent = "NTT 3마리 처치 완료! 랜덤 위치에 탈출문이 열렸습니다!"; banner.style.display = "block";
         setTimeout(() => { banner.style.display = "none"; }, 2800);
       }
@@ -990,14 +998,14 @@
         match.ammo = stats.mag; match.reloading = false; match.startedAt = performance.now(); match.active = true;
         playerPos.set(0, 3.6, 54); camera.position.copy(playerPos); camera.rotation.set(0, 0, 0);
 
-        const spots = [[-36, -36], [36, -36], [0, -48]];
+        const NTT_HP = 3500;
         for (let i = 0; i < 3; i++) {
-          const [sx, sz] = spots[i];
+          const [sx, sz] = pickOpenMazeSpot(28);
           const rig = createHumanoidRig(0x111827, 0x090d16, 100 + i);
           rig.root.scale.setScalar(1.12);
-          rig.hpBar.update(220, 220);
+          rig.hpBar.update(NTT_HP, NTT_HP);
           rig.root.position.set(sx, 0, sz); eventGroup.add(rig.root);
-          nttEntities.push({ id: i, name: `NTT-${i + 1}`, x: sx, z: sz, hp: 220, maxHp: 220, rig, lastHit: 0 });
+          nttEntities.push({ id: i, name: `NTT-${i + 1}`, x: sx, z: sz, hp: NTT_HP, maxHp: NTT_HP, rig, lastHit: 0 });
         }
       }
 
@@ -1238,7 +1246,6 @@
             if (match.ammo === 0) doReload();
           }
 
-          // Boss bazooka cycle (5s cycle, red warning circle 3s before impact, radius ~20x character ~ 24m)
           if (match.mode === "boss" && bossState && bossState.hp > 0) {
             const elapsed = (now - bossState.cycleStart) / 1000;
             bossState.x += Math.sin(now * 0.0005) * 0.08;
@@ -1247,26 +1254,36 @@
             bossState.hpBar.sprite.lookAt(camera.position);
             if (elapsed >= 2.0 && !bossState.warningCreated) {
               bossState.warningCreated = true;
-              bossState.warnTarget.set(playerPos.x, 0.12, playerPos.z);
+              bossState.warnZones = [];
               const radius = 24;
-              const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 1.1, radius, 48), new THREE.MeshBasicMaterial({ color: 0xff1e42, side: THREE.DoubleSide }));
-              ring.rotation.x = -Math.PI / 2; ring.position.copy(bossState.warnTarget);
-              const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 48), new THREE.MeshBasicMaterial({ color: 0xff1e42, transparent: true, opacity: 0.25, side: THREE.DoubleSide }));
-              fill.rotation.x = -Math.PI / 2; fill.position.set(bossState.warnTarget.x, 0.08, bossState.warnTarget.z);
-              eventGroup.add(ring, fill); bossState.warnMesh = ring; bossState.warnFill = fill;
+              const targets = [
+                new THREE.Vector3(playerPos.x, 0.12, playerPos.z),
+                new THREE.Vector3((Math.random() * 2 - 1) * 70, 0.12, (Math.random() * 2 - 1) * 70),
+                new THREE.Vector3((Math.random() * 2 - 1) * 70, 0.12, (Math.random() * 2 - 1) * 70)
+              ];
+              for (const t of targets) {
+                const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 1.1, radius, 48), new THREE.MeshBasicMaterial({ color: 0xff1e42, side: THREE.DoubleSide }));
+                ring.rotation.x = -Math.PI / 2; ring.position.copy(t);
+                const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 48), new THREE.MeshBasicMaterial({ color: 0xff1e42, transparent: true, opacity: 0.25, side: THREE.DoubleSide }));
+                fill.rotation.x = -Math.PI / 2; fill.position.set(t.x, 0.08, t.z);
+                eventGroup.add(ring, fill);
+                bossState.warnZones.push({ target: t, ring, fill, radius });
+              }
             }
             if (elapsed >= 5.0) {
-              if (bossState.warnMesh) { eventGroup.remove(bossState.warnMesh); eventGroup.remove(bossState.warnFill); bossState.warnMesh = null; bossState.warnFill = null; }
-              spawnBulletBeam(new THREE.Vector3(bossState.x, 12, bossState.z), new THREE.Vector3(bossState.warnTarget.x, 0.5, bossState.warnTarget.z), 0xff2a55, 1.3);
-              playShotSFX(110);
-              if (Math.hypot(playerPos.x - bossState.warnTarget.x, playerPos.z - bossState.warnTarget.z) <= 24) {
-                match.hp = Math.max(0, match.hp - 400); match.lastDmg = now; flashEl.style.opacity = "0.95"; setTimeout(() => { flashEl.style.opacity = "0"; }, 180);
+              let hitPlayer = false;
+              for (const wz of bossState.warnZones) {
+                eventGroup.remove(wz.ring); eventGroup.remove(wz.fill);
+                spawnBulletBeam(new THREE.Vector3(bossState.x, 12, bossState.z), new THREE.Vector3(wz.target.x, 0.5, wz.target.z), 0xff2a55, 1.3);
+                if (Math.hypot(playerPos.x - wz.target.x, playerPos.z - wz.target.z) <= wz.radius) hitPlayer = true;
               }
+              bossState.warnZones = [];
+              playShotSFX(110);
+              if (hitPlayer) { match.hp = Math.max(0, match.hp - 400); match.lastDmg = now; flashEl.style.opacity = "0.95"; setTimeout(() => { flashEl.style.opacity = "0"; }, 180); }
               bossState.cycleStart = now; bossState.warningCreated = false;
             }
           }
 
-          // Escape NTT chase (slower than player, dmg 1)
           if (match.mode === "escape") {
             for (const ntt of nttEntities) {
               if (ntt.hp <= 0) continue;
@@ -1285,7 +1302,6 @@
             }
           }
 
-          // FFA bots
           let playerFrameDmg = 0; const botFrameDmg = new Map();
           for (let i = 0; i < bots.length; i++) {
             const b = bots[i];
